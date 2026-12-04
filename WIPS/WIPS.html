@@ -3198,12 +3198,14 @@
         }
         migrateDefaultPosition("CEA1.DE", { cap: 1113.76, qty: 5.176659, pm0: 215.15 }, { cap: 1614.76, qty: 7.293061, pm0: 221.41 });
         migrateDefaultPosition("CEA1.DE", { cap: 1614.76, qty: 7.293061, pm0: 221.41 }, { cap: 1664.78, qty: 7.503365, pm0: 221.87 });
+        migrateDefaultPosition("CEA1.DE", { cap: 1664.78, qty: 7.503365, pm0: 221.87 }, { cap: 1679.77, qty: 7.564502, pm0: 222.06 });
         migrateDefaultPosition("RBOT.L", { cap: 2541.53, qty: 205.127457, pm0: 12.39 }, { cap: 3043.81, qty: 234.319423, pm0: 12.99 });
         migrateDefaultPosition("RBOT.L", { cap: 3043.81, qty: 234.319423, pm0: 12.99 }, { cap: 3543.95, qty: 263.294851, pm0: 13.46 });
         migrateDefaultPosition("RBOT.L", { cap: 3543.95, qty: 263.294851, pm0: 13.46 }, { cap: 3794.85, qty: 278.011121, pm0: 13.65 });
         migrateDefaultPosition("XAIX.DE", { cap: 3262.87, qty: 25.249173, pm0: 129.23 }, { cap: 3771.03, qty: 27.86335, pm0: 135.34 });
         migrateDefaultPosition("XAIX.DE", { cap: 3771.03, qty: 27.86335, pm0: 135.34 }, { cap: 4278.99, qty: 30.459792, pm0: 140.48 });
         migrateDefaultPosition("XAIX.DE", { cap: 4278.99, qty: 30.459792, pm0: 140.48 }, { cap: 4285.45, qty: 30.492744, pm0: 140.54 });
+        migrateDefaultPosition("XAIX.DE", { cap: 4285.45, qty: 30.492744, pm0: 140.54 }, { cap: 4289.63, qty: 30.51382, pm0: 140.58 });
         migrateDefaultPosition("COPX", { cap: 2014.41, qty: 36.374283, pm0: 55.38 }, { cap: 2515.56, qty: 47.187431, pm0: 53.31 });
         migrateDefaultPosition("COPX", { cap: 2515.56, qty: 47.187431, pm0: 53.31 }, { cap: 2766.44, qty: 52.925982, pm0: 52.27 });
 
@@ -3220,6 +3222,8 @@
         };
         var snapshotNovember24 = { bitcoin: 55370.656392341436, ethereum: 1555.8219755331497, solana: 65.71301145576972, polkadot: 0.6258394288284742, ripple: 0.8676087405414065, avalanche: 6.1732508292912325, chainlink: 8.317030995616312, dogecoin: 0.05156541659596131, cardano: 0.1360217497457244, "XAIX.DE": 193.73986152246582, "WNUC.L": 31.230028484639146, "QNTM.L": 20.130022033142513, "RBOT.L": 16.93401896416121, CIBR: 54.510033250127606, "CEA1.DE": 235.3504061177885, COPX: 43.05002321486839, "core-stoxx-europe-600": 315.904449826661, "msci-japan": 101.46157652746032, "ftse-developed-asia-pacific": 44.61440557568528 };
         Object.keys(snapshotNovember24).forEach(function (id) { knownFallbackPrices[id].push(snapshotNovember24[id]); });
+        var snapshotNovember26 = { bitcoin:55017.96, ethereum:1533.10, solana:64.15, polkadot:0.6019, ripple:0.8632, avalanche:6.03, chainlink:8.30, dogecoin:0.0511, cardano:0.1342, "XAIX.DE":188.16, "WNUC.L":30.34, "QNTM.L":19.76, "RBOT.L":16.31, CIBR:54, "CEA1.DE":227.55, COPX:40.90, "core-stoxx-europe-600":314.95, "msci-japan":99.36, "ftse-developed-asia-pacific":43.15 };
+        Object.keys(snapshotNovember26).forEach(function (id) { knownFallbackPrices[id].push(snapshotNovember26[id]); });
         Object.keys(knownFallbackPrices).forEach(function (id) {
           if (knownFallbackPrices[id].indexOf(prices[id]) >= 0) {
             prices[id] = DEFAULT_PRICES[id];
