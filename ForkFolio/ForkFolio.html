@@ -1487,12 +1487,18 @@
       .calendar-slot:active { transform:scale(.985); }
       @media (prefers-reduced-motion:reduce) { .calendar-slot,.ring-segment { transition:none; } }
       .calendar-slot.fixed-away { border-color:rgba(148,120,217,.4); background:rgba(148,120,217,.08); }
+      .calendar-slot.fixed-away.out-single { border-color:rgba(89,210,151,.65); border-left-color:#59d297; background:rgba(38,160,103,.16); }
+      .calendar-slot.fixed-away.out-single .calendar-slot-title { color:#b7f4d0; }
+      .calendar-slot.fixed-away.out-single .calendar-badge { color:#a5eac0; background:rgba(38,160,103,.2); }
+      .calendar-slot.fixed-away.out-couple { border-color:var(--double); background:color-mix(in srgb,var(--double) 12%,var(--surface2)); }
       .calendar-slot.special { border-color:rgba(229,192,64,.42); background:rgba(229,192,64,.07); }
       .calendar-slot.light { border-color:rgba(90,200,130,.4); background:rgba(90,200,130,.07); }
       .calendar-slot.empty { border-style:dashed; color:var(--muted); }
       .calendar-slot-label { display:block; color:var(--muted); font:700 .57rem "JetBrains Mono",monospace; text-transform:uppercase; letter-spacing:.07em; margin-bottom:.32rem; }
       .calendar-slot-title { display:block; font-size:.74rem; font-weight:650; line-height:1.35; }
       .calendar-slot-meta { display:block; color:var(--muted2); font-size:.63rem; line-height:1.35; margin-top:.28rem; }
+      .calendar-slot-ingredients { display:block; color:var(--muted2); font-size:.62rem; line-height:1.4; margin-top:.3rem; overflow-wrap:anywhere; }
+      .t-ingredients { display:block; margin-top:.25rem; color:var(--muted2); font-size:.7rem; line-height:1.45; overflow-wrap:anywhere; }
       .calendar-badges { display:flex; flex-wrap:wrap; gap:.22rem; margin-top:.34rem; }
       .calendar-badge { padding:.1rem .28rem; border-radius:999px; background:var(--surface3); color:var(--muted2); font:700 .53rem "JetBrains Mono",monospace; }
       .calendar-slot.fixed .calendar-badge { background:rgba(255,255,255,.1); }
@@ -3850,7 +3856,7 @@
           const reps = m.reps || 1;
           div.innerHTML = `
       <span class="t-idx">${String(i + 1).padStart(2, "0")}</span>
-      <span class="t-name">${escHtml(m.name)}</span>
+      <span class="t-name">${escHtml(m.name)}<span class="t-ingredients">${escHtml(Object.values(m.ing || {}).flat().join(", "))}</span></span>
       <button class="t-cp" type="button" title="Modifica ingredienti" aria-label="Modifica ingredienti di ${escHtml(m.name)}">✎</button>
       <span class="t-reps ${reps === 1 ? "once" : ""}" title="${reps === 1 ? "Preparato 1 volta" : "Clic per modificare ripetizioni"}">${reps === 1 ? "×1" : "×" + reps}</span>
       <button class="t-cp meal-copy" title="Copia nome">📋</button>
@@ -4030,7 +4036,8 @@
         const badges = [...(info.badges || [])];
         if (assigned && !fixed) badges.push("Pianificato");
         const typeLabel = !fixed && assigned ? calendarGuidance(date, slot).title : "";
-        el.innerHTML = `<span class="calendar-slot-label">${slot === "lunch" ? "☀ Pranzo" : "☾ Cena"}${typeLabel && typeLabel !== "Nessun pasto assegnato" ? ` · ${escHtml(typeLabel)}` : ""}</span><span class="calendar-slot-title">${fixed?.kind === "fixed-work" ? '<span aria-hidden="true">🔴</span> ' : fixed?.people === "single" ? '<span aria-hidden="true">👤</span> ' : fixed?.people === "double" ? '<span aria-hidden="true">👥</span> ' : ""}${escHtml(info.title)}</span><span class="calendar-slot-meta">${fixed?.kind === "fixed-work" ? "Brembo · " : ""}${escHtml(info.meta)}</span>${badges.length ? `<span class="calendar-badges">${badges.map((badge) => `<span class="calendar-badge">${escHtml(badge)}</span>`).join("")}</span>` : ""}`;
+        const ingredients = assigned && !fixed ? Object.values(assigned.ing || {}).flat().join(", ") : "";
+        el.innerHTML = `<span class="calendar-slot-label">${slot === "lunch" ? "☀ Pranzo" : "☾ Cena"}${typeLabel && typeLabel !== "Nessun pasto assegnato" ? ` · ${escHtml(typeLabel)}` : ""}</span><span class="calendar-slot-title">${fixed?.people === "single" ? '<span aria-hidden="true">👤</span> ' : fixed?.people === "double" ? '<span aria-hidden="true">👥</span> ' : ""}${escHtml(info.title)}</span><span class="calendar-slot-meta">${fixed?.kind === "fixed-work" ? "Brembo · " : ""}${escHtml(info.meta)}</span>${ingredients ? `<span class="calendar-slot-ingredients">${escHtml(ingredients)}</span>` : ""}${badges.length ? `<span class="calendar-badges">${badges.map((badge) => `<span class="calendar-badge">${escHtml(badge)}</span>`).join("")}</span>` : ""}`;
         return el;
       }
       function renderCalendar() {
