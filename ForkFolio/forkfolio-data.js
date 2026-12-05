@@ -162,6 +162,7 @@
             "Lasagne",
             "Orecchiette",
             "Tagliatelle",
+            "Tortellini",
           ],
           "Riso & Cereali": [
             "Riso basmati",
@@ -245,6 +246,7 @@
         "🥄 Salse": {
           Basi: [
             "Olio EVO",
+            "Brodo",
             "Salsa di pomodoro",
             "Passata di pomodoro",
             "Pesto basilico",
@@ -1317,6 +1319,7 @@
         ],
         "🍚 Carboidrati": [
           "Spaghetti",
+          "Tortellini",
           "Penne",
           "Trofie",
           "Rigatoni",
@@ -1388,6 +1391,7 @@
         ],
         "🥄 Salse & Condimenti": [
           "Olio EVO",
+          "Brodo",
           "Salsa di pomodoro",
           "Passata di pomodoro",
           "Pesto basilico",

@@ -36,7 +36,12 @@
         --border:rgba(229,196,255,.11); --border2:rgba(229,196,255,.22);
         --accent:#c49aff; --accent2:#ff8fb8; --single:#b990ff; --double:#ff9dc5;
       }
-      body[data-profile="sergio"] .ambient { background:radial-gradient(ellipse 60% 40% at 20% 10%,rgba(91,141,250,.09),transparent 60%),radial-gradient(ellipse 50% 35% at 80% 85%,rgba(229,192,64,.07),transparent 60%); }
+      body[data-profile="sergio"] {
+        --bg:#0b111c; --surface:#111b2b; --surface2:#172438; --surface3:#20324c;
+        --border:rgba(184,210,255,.11); --border2:rgba(184,210,255,.22);
+        --accent:#8dbbff; --accent2:#70d5e8; --single:#81b4ff; --double:#ffd279;
+      }
+      body[data-profile="sergio"] .ambient { background:radial-gradient(ellipse 60% 40% at 20% 10%,rgba(71,139,255,.14),transparent 60%),radial-gradient(ellipse 50% 35% at 80% 85%,rgba(80,195,220,.10),transparent 60%); }
       body[data-profile="francesca"] .ambient { background:radial-gradient(ellipse 60% 40% at 20% 10%,rgba(196,154,255,.13),transparent 60%),radial-gradient(ellipse 50% 35% at 80% 85%,rgba(255,143,184,.10),transparent 60%); }
       *,
       *::before,
@@ -1330,6 +1335,12 @@
       .staple-include.active { color:#101014; background:var(--accent); border-color:var(--accent); }
       .staple-add { display:grid; grid-template-columns:minmax(150px,.7fr) minmax(190px,1fr) auto; gap:.5rem; margin-top:.8rem; }
       .staple-add select,.staple-add input { min-width:0; border:1px solid var(--border); border-radius:var(--r3); background:var(--surface2); color:var(--text); padding:.58rem .7rem; font:inherit; }
+      .custom-ing-form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.45rem; margin:.8rem 0 0; padding:.75rem; background:var(--surface2); border:1px solid var(--border); border-radius:var(--r3); }
+      .custom-ing-form label { grid-column:1/-1; color:var(--muted2); font-size:.72rem; }
+      .custom-ing-form input,.custom-ing-form select { min-width:0; width:100%; min-height:42px; padding:.5rem; border:1px solid var(--border2); border-radius:var(--r3); color:var(--text); background:var(--surface); font:inherit; font-size:.78rem; }
+      .custom-ing-form input { grid-column:1/-1; }
+      .custom-ing-form button { grid-column:1/-1; min-height:42px; }
+      @media(max-width:420px) { .custom-ing-form { grid-template-columns:1fr; } }
       @media(max-width:680px){.staple-add{grid-template-columns:1fr}.staple-add .bb{min-height:44px}}
 
       @media (max-width: 980px) {
@@ -2534,6 +2545,13 @@
                       class="ing-search-results"
                       style="display: none"
                     ></div>
+                    <form class="custom-ing-form" onsubmit="addCustomIngredient(event)">
+                      <label for="customIngName">Aggiungi un ingrediente personale</label>
+                      <input id="customIngName" type="text" maxlength="80" placeholder="Nome ingrediente" required />
+                      <select id="customIngCategory" aria-label="Categoria ingrediente" onchange="populateCustomIngredientSubcategories()"></select>
+                      <select id="customIngSubcategory" aria-label="Sottocategoria ingrediente"></select>
+                      <button class="bb bc" type="submit">＋ Aggiungi ingrediente</button>
+                    </form>
                   </div>
                 </div>
               </div>
@@ -2827,6 +2845,7 @@
         calendarAssignments: {},
         customStaples: {},
         includedStaples: {},
+        customIngredients: {},
       };
 
       function clampStateNumber(value, min, max = 21) {
@@ -2876,6 +2895,17 @@
         }
         const includedStaples = {};
         if (value.includedStaples && typeof value.includedStaples === "object" && !Array.isArray(value.includedStaples)) Object.entries(value.includedStaples).forEach(([name, included]) => { if (typeof name === "string" && included === true) includedStaples[name] = true; });
+        const customIngredients = {};
+        if (value.customIngredients && typeof value.customIngredients === "object" && !Array.isArray(value.customIngredients)) {
+          Object.entries(value.customIngredients).forEach(([category, groups]) => {
+            if (!Object.hasOwn(INGREDIENTS, category) || !groups || typeof groups !== "object" || Array.isArray(groups)) return;
+            Object.entries(groups).forEach(([subcategory, items]) => {
+              if (!Object.hasOwn(INGREDIENTS[category], subcategory) || !Array.isArray(items)) return;
+              const valid = [...new Set(items.filter((item) => typeof item === "string" && item.trim()).map((item) => item.trim().slice(0, 80)))];
+              if (valid.length) (customIngredients[category] ||= {})[subcategory] = valid;
+            });
+          });
+        }
         const maxId = meals.reduce((max, meal) => Math.max(max, meal.id), 0);
         return {
           sM: clampStateNumber(value.sM, 0), sR: clampStateNumber(value.sR, 1),
@@ -2886,7 +2916,7 @@
           recipeSort: ["default", "alpha", "category", "favorites"].includes(value.recipeSort) ? value.recipeSort : "default",
           favoriteRecipeIds, shopChecks, hidePurchased: value.hidePurchased === true,
           calendarAssignments,
-          customStaples, includedStaples,
+          customStaples, includedStaples, customIngredients,
         };
       }
       function stateForStorage() {
@@ -2895,7 +2925,7 @@
           meals: ST.meals, nextId: ST.nextId, activeRCat: ST.activeRCat, recipeSearch: ST.recipeSearch,
           recipeFilter: ST.recipeFilter, recipeSort: ST.recipeSort,
           favoriteRecipeIds: ST.favoriteRecipeIds, shopChecks: ST.shopChecks,
-          hidePurchased: ST.hidePurchased, calendarAssignments: ST.calendarAssignments, customStaples: ST.customStaples, includedStaples: ST.includedStaples,
+          hidePurchased: ST.hidePurchased, calendarAssignments: ST.calendarAssignments, customStaples: ST.customStaples, includedStaples: ST.includedStaples, customIngredients: ST.customIngredients,
         };
       }
       function saveState() {
@@ -2941,7 +2971,7 @@
       }
 
       function freshProfileState() {
-        return { sM: 6, sR: 3, dM: 0, dR: 2, meals: [], nextId: 1, selIng: [], activeRCat: "all", recipeSearch: "", recipeFilter: "all", recipeSort: "default", favoriteRecipeIds: [], shopChecks: {}, hidePurchased: false, calendarAssignments: {}, customStaples: {}, includedStaples: {} };
+        return { sM: 6, sR: 3, dM: 0, dR: 2, meals: [], nextId: 1, selIng: [], activeRCat: "all", recipeSearch: "", recipeFilter: "all", recipeSort: "default", favoriteRecipeIds: [], shopChecks: {}, hidePurchased: false, calendarAssignments: {}, customStaples: {}, includedStaples: {}, customIngredients: {} };
       }
       function renderProfileUI() {
         const meta = PROFILE_META[activeProfile];
@@ -2962,7 +2992,7 @@
         ["sM", "sR", "dM", "dR"].forEach((id) => { document.getElementById(id).value = ST[id]; });
         document.getElementById("recipeSearch").value = ST.recipeSearch;
         document.getElementById("recipeSort").value = ST.recipeSort;
-        renderProfileUI(); renderRecCatTabs(); renderRecipes(); renderStaples(); renderMobileStaples(); renderAll(); hints();
+        renderProfileUI(); renderIngPanel(); filterIngredients(document.getElementById("ingSearch").value); renderBZ(); renderRecCatTabs(); renderRecipes(); renderStaples(); renderMobileStaples(); renderAll(); hints();
         toast(`✓ Profilo ${PROFILE_META[profile].name} attivo`);
       }
 
@@ -3155,15 +3185,51 @@
       }
 
       /* ─── INGREDIENT PANEL ────────────────────────── */
+      function ingredientCatalog() {
+        return Object.fromEntries(Object.entries(INGREDIENTS).map(([category, groups]) => [category,
+          Object.fromEntries(Object.entries(groups).map(([subcategory, items]) => [subcategory, [...items, ...(ST.customIngredients[category]?.[subcategory] || [])]])),
+        ]));
+      }
+      function populateCustomIngredientSubcategories() {
+        const category = document.getElementById("customIngCategory").value;
+        const subcategory = document.getElementById("customIngSubcategory");
+        subcategory.replaceChildren(...Object.keys(INGREDIENTS[category] || {}).map((name) => new Option(name, name)));
+      }
+      function addCustomIngredient(event) {
+        event.preventDefault();
+        const input = document.getElementById("customIngName");
+        const name = input.value.trim().replace(/\s+/g, " ");
+        const category = document.getElementById("customIngCategory").value;
+        const subcategory = document.getElementById("customIngSubcategory").value;
+        if (!name || !Object.hasOwn(INGREDIENTS, category) || !Object.hasOwn(INGREDIENTS[category], subcategory)) return toast("⚠️ Inserisci un nome e una categoria valida");
+        const exists = Object.values(ingredientCatalog()).some((groups) => Object.values(groups).some((items) => items.some((item) => item.toLocaleLowerCase("it") === name.toLocaleLowerCase("it"))));
+        if (exists) return toast("⚠️ Questo ingrediente è già presente");
+        ((ST.customIngredients[category] ||= {})[subcategory] ||= []).push(name);
+        input.value = "";
+        saveState(); renderIngPanel();
+        document.getElementById("customIngCategory").value = category;
+        populateCustomIngredientSubcategories();
+        document.getElementById("customIngSubcategory").value = subcategory;
+        const search = document.getElementById("ingSearch");
+        if (search.value) filterIngredients(search.value);
+        toast("✓ Ingrediente aggiunto al tuo profilo");
+      }
       function renderIngPanel() {
         const tabs = document.getElementById("ingTabs");
         const panes = document.getElementById("ingPanes");
+        const catalog = ingredientCatalog();
+        const currentIndex = [...tabs.children].findIndex((tab) => tab.classList.contains("active"));
         tabs.innerHTML = "";
         panes.innerHTML = "";
-        Object.keys(INGREDIENTS).forEach((cat, i) => {
+        const categorySelect = document.getElementById("customIngCategory");
+        const selectedCategory = categorySelect.value;
+        categorySelect.replaceChildren(...Object.keys(catalog).map((name) => new Option(name, name)));
+        if (Object.hasOwn(catalog, selectedCategory)) categorySelect.value = selectedCategory;
+        populateCustomIngredientSubcategories();
+        Object.keys(catalog).forEach((cat, i) => {
           const label = cat.replace(/^[^\s]+\s/, "");
           const tab = document.createElement("button");
-          tab.className = "itab" + (i === 0 ? " active" : "");
+          tab.className = "itab" + (i === Math.max(0, currentIndex) ? " active" : "");
           tab.textContent = label;
           tab.onclick = () => {
             document
@@ -3177,11 +3243,11 @@
           };
           tabs.appendChild(tab);
           const pane = document.createElement("div");
-          pane.className = "ipane" + (i === 0 ? " active" : "");
+          pane.className = "ipane" + (i === Math.max(0, currentIndex) ? " active" : "");
           pane.id = "ipane" + i;
           const colsWrap = document.createElement("div");
           colsWrap.className = "ipane-cols";
-          Object.entries(INGREDIENTS[cat]).forEach(([sub, items]) => {
+          Object.entries(catalog[cat]).forEach(([sub, items]) => {
             const group = document.createElement("div");
             const sl = document.createElement("div");
             sl.className = "isub";
@@ -3192,7 +3258,7 @@
             items.forEach((item) => {
               const c = document.createElement("button");
               c.type = "button";
-              c.className = "chip";
+              c.className = "chip" + (ST.selIng.includes(item) ? " sel" : "");
               c.textContent = item;
               c.onclick = () => toggleIng(item, c);
               cc.appendChild(c);
@@ -3231,7 +3297,7 @@
 
         // Collect all matching ingredients across all categories
         const matches = new Set();
-        Object.entries(INGREDIENTS).forEach(([cat, subs]) => {
+        Object.entries(ingredientCatalog()).forEach(([cat, subs]) => {
           Object.entries(subs).forEach(([sub, items]) => {
             items.forEach((item) => {
               if (item.toLowerCase().includes(q)) matches.add(item);
@@ -3936,6 +4002,9 @@
       /* ─── SHOPPING LIST ───────────────────────────── */
       function findShopCategory(ingName) {
         const normalized = ingName.toLowerCase().trim();
+        const customCategory = Object.entries(ST.customIngredients).find(([, groups]) => Object.values(groups).some((items) => items.some((item) => item.toLowerCase().trim() === normalized)))?.[0];
+        const customShopCategories = { "🥩 Carni": "🥩 Carni", "🐟 Pesce": "🐟 Pesce", "🥚 Uova & Formaggi": "🥚 Uova & Latticini", "🫘 Legumi & Veg.": "🫘 Legumi", "🍚 Carboidrati": "🍚 Carboidrati", "🥦 Verdure": "🥦 Frutta & Verdura", "🥄 Salse": "🥄 Salse & Condimenti", "🧄 Aromi & Topping": "🧄 Aromi & Spezie" };
+        if (customShopCategories[customCategory]) return customShopCategories[customCategory];
         // 1. Exact match (case-insensitive)
         for (const [cat, items] of Object.entries(SHOP_CATS)) {
           if (items.some((i) => i.toLowerCase() === normalized)) return cat;
@@ -4110,6 +4179,8 @@
         document.getElementById("recipeSort").value = ST.recipeSort;
         closeBackupModal();
         hints();
+        renderIngPanel();
+        filterIngredients(document.getElementById("ingSearch").value);
         renderRecCatTabs();
         renderRecipes();
         renderAll();
