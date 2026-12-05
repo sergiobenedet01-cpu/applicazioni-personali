@@ -437,10 +437,19 @@
       }
       .r-name {
         flex: 1;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+        min-width: 0;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        line-height: 1.4;
       }
+      .r-edit { flex:1; min-width:0; display:flex; gap:.45rem; align-items:flex-start; border:0; background:none; color:var(--text); font:inherit; text-align:left; cursor:pointer; padding:.15rem; }
+      .r-edit:hover .r-name { color:var(--accent); }
+      .r-ingredients { display:block; margin-top:.25rem; color:var(--muted2); font-size:.69rem; line-height:1.45; }
+      .builder-edit-bar { margin:.6rem 0; padding:.7rem; border:1px solid var(--accent); border-radius:var(--r3); background:var(--surface2); }
+      .builder-edit-bar input { width:100%; min-height:42px; margin:.4rem 0; padding:.5rem; border:1px solid var(--border2); border-radius:var(--r3); background:var(--surface); color:var(--text); font:inherit; }
+      .builder-edit-bar .bb { min-height:42px; }
+      .calendar-type-control { display:grid; gap:.3rem; margin:.7rem 0; color:var(--muted2); font-size:.75rem; }
+      .calendar-type-control select { width:100%; min-height:44px; padding:.55rem; background:var(--surface2); color:var(--text); border:1px solid var(--border2); border-radius:var(--r3); font:inherit; }
       .r-rm {
         background: none;
         border: none;
@@ -1467,6 +1476,7 @@
       .calendar-picker-list { display:grid; gap:.45rem; max-height:300px; overflow:auto; margin-top:.8rem; }
       .calendar-pick { width:100%; padding:.65rem .7rem; border:1px solid var(--border); border-radius:var(--r3); color:var(--text); background:var(--surface2); text-align:left; cursor:pointer; font:600 .78rem "Plus Jakarta Sans",sans-serif; }
       .calendar-pick:hover { border-color:var(--accent); }
+      .calendar-pick:disabled { opacity:.5; cursor:not-allowed; }
       .calendar-pick small { display:block; color:var(--muted); margin-top:.16rem; }
       .calendar-picker-empty { color:var(--muted); font-size:.8rem; line-height:1.5; margin:.8rem 0; }
       .si-qty {
@@ -2507,6 +2517,12 @@
                         >Clicca gli ingredienti nel pannello →</span
                       >
                     </div>
+                    <div class="builder-edit-bar" id="builderEditBar" hidden>
+                      <strong>Modifica pasto pianificato</strong>
+                      <label for="builderEditName">Nome del pasto</label>
+                      <input id="builderEditName" type="text" maxlength="240" />
+                      <div class="ba"><button class="bb bs" type="button" onclick="saveMealIngredients()">✓ Salva modifiche</button><button class="bb bc" type="button" onclick="cancelMealEdit()">Annulla</button></div>
+                    </div>
                     <div class="bz-label">Aggiungi come</div>
                     <div class="ba">
                       <button class="bb bs" onclick="addBuilt('single')">
@@ -2760,6 +2776,10 @@
       <div class="reps-box">
         <div class="reps-title" id="calendarModalTitle">Assegna al calendario</div>
         <div class="reps-name" id="calendarPickerSlot">—</div>
+        <label class="calendar-type-control" for="calendarType">Tipo abituale per questo giorno della settimana
+          <select id="calendarType" onchange="setCalendarType(this.value)"></select>
+          <span>La scelta si ripete ogni settimana per il profilo attivo.</span>
+        </label>
         <div class="backup-preview" id="calendarPickerHint"></div>
         <div class="calendar-picker-list" id="calendarPickerList"></div>
         <div class="reps-btns">
@@ -2843,6 +2863,7 @@
         shopChecks: {},
         hidePurchased: false,
         calendarAssignments: {},
+        calendarTypes: {},
         customStaples: {},
         includedStaples: {},
         customIngredients: {},
@@ -2888,6 +2909,11 @@
           });
         }
         const customStaples = {};
+        const calendarTypes = {};
+        const validCalendarTypes = ["canteen", "lunch_home", "dinner_home", "dinner_vegetarian", "lunch_vegetarian", "dinner_special", "lunch_quick"];
+        if (value.calendarTypes && typeof value.calendarTypes === "object" && !Array.isArray(value.calendarTypes)) Object.entries(value.calendarTypes).forEach(([key, type]) => {
+          if (/^[0-6]:(lunch|dinner)$/.test(key) && validCalendarTypes.includes(type) && ((key.endsWith(":lunch") && ["canteen", "lunch_home", "lunch_vegetarian", "lunch_quick"].includes(type)) || (key.endsWith(":dinner") && ["dinner_home", "dinner_vegetarian", "dinner_special"].includes(type)))) calendarTypes[key] = type;
+        });
         if (value.customStaples && typeof value.customStaples === "object" && !Array.isArray(value.customStaples)) {
           Object.entries(value.customStaples).forEach(([category, items]) => {
             if (Object.prototype.hasOwnProperty.call(STAPLES, category) && Array.isArray(items)) customStaples[category] = [...new Set(items.filter((item) => typeof item === "string" && item.trim()).map((item) => item.trim().slice(0, 80)))];
@@ -2915,7 +2941,7 @@
           recipeFilter: RECIPE_FILTERS.some((filter) => filter.id === value.recipeFilter) ? value.recipeFilter : "all",
           recipeSort: ["default", "alpha", "category", "favorites"].includes(value.recipeSort) ? value.recipeSort : "default",
           favoriteRecipeIds, shopChecks, hidePurchased: value.hidePurchased === true,
-          calendarAssignments,
+          calendarAssignments, calendarTypes,
           customStaples, includedStaples, customIngredients,
         };
       }
@@ -2925,7 +2951,7 @@
           meals: ST.meals, nextId: ST.nextId, activeRCat: ST.activeRCat, recipeSearch: ST.recipeSearch,
           recipeFilter: ST.recipeFilter, recipeSort: ST.recipeSort,
           favoriteRecipeIds: ST.favoriteRecipeIds, shopChecks: ST.shopChecks,
-          hidePurchased: ST.hidePurchased, calendarAssignments: ST.calendarAssignments, customStaples: ST.customStaples, includedStaples: ST.includedStaples, customIngredients: ST.customIngredients,
+          hidePurchased: ST.hidePurchased, calendarAssignments: ST.calendarAssignments, calendarTypes: ST.calendarTypes, customStaples: ST.customStaples, includedStaples: ST.includedStaples, customIngredients: ST.customIngredients,
         };
       }
       function saveState() {
@@ -2971,7 +2997,7 @@
       }
 
       function freshProfileState() {
-        return { sM: 6, sR: 3, dM: 0, dR: 2, meals: [], nextId: 1, selIng: [], activeRCat: "all", recipeSearch: "", recipeFilter: "all", recipeSort: "default", favoriteRecipeIds: [], shopChecks: {}, hidePurchased: false, calendarAssignments: {}, customStaples: {}, includedStaples: {}, customIngredients: {} };
+        return { sM: 6, sR: 3, dM: 0, dR: 2, meals: [], nextId: 1, selIng: [], activeRCat: "all", recipeSearch: "", recipeFilter: "all", recipeSort: "default", favoriteRecipeIds: [], shopChecks: {}, hidePurchased: false, calendarAssignments: {}, calendarTypes: {}, customStaples: {}, includedStaples: {}, customIngredients: {} };
       }
       function renderProfileUI() {
         const meta = PROFILE_META[activeProfile];
@@ -2984,6 +3010,7 @@
       function toggleProfile() { switchProfile(activeProfile === "sergio" ? "francesca" : "sergio"); }
       function switchProfile(profile) {
         if (!PROFILE_META[profile] || profile === activeProfile) return;
+        cancelMealEdit();
         saveState();
         activeProfile = profile;
         try { localStorage.setItem(PROFILE_STORAGE_KEY, profile); } catch {}
@@ -3185,6 +3212,7 @@
       }
 
       /* ─── INGREDIENT PANEL ────────────────────────── */
+      let editingMealId = null;
       function ingredientCatalog() {
         return Object.fromEntries(Object.entries(INGREDIENTS).map(([category, groups]) => [category,
           Object.fromEntries(Object.entries(groups).map(([subcategory, items]) => [subcategory, [...items, ...(ST.customIngredients[category]?.[subcategory] || [])]])),
@@ -3400,6 +3428,37 @@
           .querySelectorAll(".chip.sel")
           .forEach((c) => c.classList.remove("sel"));
         renderBZ();
+      }
+      function editMealIngredients(id) {
+        const meal = ST.meals.find((item) => item.id === id);
+        if (!meal) return;
+        editingMealId = id;
+        ST.selIng = [...new Set(Object.values(meal.ing).flat())];
+        document.getElementById("builderEditName").value = meal.name;
+        document.getElementById("builderEditBar").hidden = false;
+        renderIngPanel(); filterIngredients(document.getElementById("ingSearch").value); renderBZ();
+        if (currentMode === "mobile") setMobileView("ricette", false);
+        document.getElementById("cA").classList.add("open");
+        document.querySelector('#cA .coll-hdr')?.setAttribute("aria-expanded", "true");
+        document.getElementById("cA").scrollIntoView({ behavior:"smooth", block:"start" });
+      }
+      function cancelMealEdit() {
+        editingMealId = null;
+        document.getElementById("builderEditBar").hidden = true;
+        clearB();
+      }
+      function saveMealIngredients() {
+        const meal = ST.meals.find((item) => item.id === editingMealId);
+        const name = document.getElementById("builderEditName").value.trim();
+        if (!meal) return cancelMealEdit();
+        if (!name || !ST.selIng.length) return toast("⚠️ Inserisci un nome e almeno un ingrediente");
+        const selected = new Set(ST.selIng);
+        const ing = Object.fromEntries(Object.entries(meal.ing).map(([group, items]) => [group, items.filter((item) => selected.has(item))]).filter(([, items]) => items.length));
+        const retained = new Set(Object.values(ing).flat());
+        const added = ST.selIng.filter((item) => !retained.has(item));
+        if (added.length) ing.ingredienti = [...(ing.ingredienti || []), ...added];
+        meal.name = name.slice(0, 240); meal.ing = ing;
+        saveState(); cancelMealEdit(); renderAll(); toast("✓ Pasto e lista spesa aggiornati");
       }
 
       /* ─── RECIPES ─────────────────────────────────── */
@@ -3635,6 +3694,7 @@
         );
       }
       function removeMeal(id) {
+        if (editingMealId === id) cancelMealEdit();
         ST.meals = ST.meals.filter((m) => m.id !== id);
         Object.entries(ST.calendarAssignments).forEach(([slotKey, assignment]) => {
           if (assignment.mealId === id) delete ST.calendarAssignments[slotKey];
@@ -3645,6 +3705,7 @@
       function clearAll() {
         if (!ST.meals.length) return;
         if (!confirm("Svuotare tutti i pasti pianificati?")) return;
+        cancelMealEdit();
         ST.meals = [];
         ST.shopChecks = {};
         ST.calendarAssignments = {};
@@ -3702,9 +3763,11 @@
           .map(
             (m) => `
     <div class="r-item">
-      <span class="r-dot ${m.type === "single" ? "s" : "d"}"></span>
-      <span class="r-name">${escHtml(m.name)}${(m.reps || 1) > 1 ? ` <span style="font-size:0.6rem;color:var(--accent2)">×${m.reps}</span>` : ""}</span>
-      <button class="r-rm" onclick="removeMeal(${m.id})">✕</button>
+      <button class="r-edit" type="button" onclick="editMealIngredients(${m.id})" aria-label="Modifica ingredienti di ${escHtml(m.name)}">
+        <span class="r-dot ${m.type === "single" ? "s" : "d"}"></span>
+        <span class="r-name">${escHtml(m.name)}${(m.reps || 1) > 1 ? ` <span style="font-size:0.6rem;color:var(--accent2)">×${m.reps}</span>` : ""}<span class="r-ingredients">${escHtml(Object.values(m.ing || {}).flat().join(", "))}</span></span>
+      </button>
+      <button class="r-rm" type="button" aria-label="Rimuovi ${escHtml(m.name)}" onclick="removeMeal(${m.id})">✕</button>
     </div>`,
           )
           .join("");
@@ -3731,10 +3794,12 @@
           div.innerHTML = `
       <span class="t-idx">${String(i + 1).padStart(2, "0")}</span>
       <span class="t-name">${escHtml(m.name)}</span>
+      <button class="t-cp" type="button" title="Modifica ingredienti" aria-label="Modifica ingredienti di ${escHtml(m.name)}">✎</button>
       <span class="t-reps ${reps === 1 ? "once" : ""}" title="${reps === 1 ? "Preparato 1 volta" : "Clic per modificare ripetizioni"}">${reps === 1 ? "×1" : "×" + reps}</span>
-      <button class="t-cp" title="Copia nome">📋</button>
+      <button class="t-cp meal-copy" title="Copia nome">📋</button>
       <button class="t-rm" title="Rimuovi">✕</button>`;
-          div.querySelector(".t-cp").addEventListener("click", function () {
+          div.querySelector('[title="Modifica ingredienti"]').addEventListener("click", () => editMealIngredients(m.id));
+          div.querySelector(".meal-copy").addEventListener("click", function () {
             copyMealName(m.name, this);
           });
           div
@@ -3814,7 +3879,20 @@
         return `${year}-${month}-${day}`;
       }
       function calendarSlotKey(date, slot) { return `${calendarDateKey(date)}:${slot}`; }
+      const CALENDAR_TYPES = {
+        canteen: { label:"Mensa lavoro", slot:"lunch", fixed:true, kind:"fixed-work" },
+        lunch_home: { label:"Pranzo a casa", slot:"lunch" },
+        dinner_home: { label:"Cena a casa", slot:"dinner" },
+        dinner_vegetarian: { label:"Cena leggera vegetariana", slot:"dinner", kind:"light", vegetarian:true },
+        lunch_vegetarian: { label:"Pranzo leggero vegetariano", slot:"lunch", kind:"light", vegetarian:true },
+        dinner_special: { label:"Cena speciale", slot:"dinner", kind:"special" },
+        lunch_quick: { label:"Pranzo veloce", slot:"lunch", kind:"special", quick:true },
+      };
+      function calendarWeeklyKey(date, slot) { return `${date.getDay()}:${slot}`; }
+      function calendarTypeFor(date, slot) { return CALENDAR_TYPES[ST.calendarTypes[calendarWeeklyKey(date, slot)]] || null; }
       function fixedCalendarRule(date, slot) {
+        const custom = calendarTypeFor(date, slot);
+        if (custom) return custom.fixed ? { title:custom.label, meta:"Pasto fuori lista spesa", kind:custom.kind, badges:["Fuori casa"] } : null;
         const day = date.getDay();
         if (activeProfile === "francesca") {
           if (slot === "lunch" && day === 0) return { title: "Ristorante / fuori casa", meta: "Pasto condiviso · fuori lista spesa", kind: "fixed-away", badges: ["Fuori casa"] };
@@ -3827,6 +3905,8 @@
         return null;
       }
       function calendarGuidance(date, slot) {
+        const custom = calendarTypeFor(date, slot);
+        if (custom) return { title:custom.label, meta:custom.vegetarian ? "Preferenza vegetariana · assegna una ricetta" : custom.quick ? "Priorità alle ricette veloci" : "Assegna una ricetta dal piano", kind:custom.kind || "empty", badges:custom.vegetarian ? ["Vegetariana"] : custom.quick ? ["Veloce"] : [] };
         const day = date.getDay();
         if (activeProfile === "francesca" && day === 3 && slot === "dinner") return { title: "Cena di coppia con Sergio", meta: "Scegli una ricetta di coppia", kind: "special", badges: ["Coppia"], coupleOnly: true };
         if (day === 6 && slot === "lunch") return { title: "Pranzo da pianificare", meta: "Priorità: ricette veloci", kind: "special", badges: ["Veloce", "Inizio ciclo"] };
@@ -3838,7 +3918,12 @@
         const assignment = ST.calendarAssignments[calendarSlotKey(date, slot)];
         return assignment ? ST.meals.find((meal) => meal.id === assignment.mealId) || null : null;
       }
-      function calendarAssignmentsForMeal(mealId) { return Object.values(ST.calendarAssignments).filter((assignment) => assignment.mealId === mealId).length; }
+      function calendarAssignmentsForMeal(mealId) { return Object.entries(ST.calendarAssignments).filter(([key, assignment]) => {
+        if (assignment.mealId !== mealId) return false;
+        const [dateKey, slot] = key.split(":");
+        const [year, month, day] = dateKey.split("-").map(Number);
+        return !fixedCalendarRule(new Date(year, month - 1, day), slot);
+      }).length; }
       function calendarAvailability(meal) { return Math.max(0, (meal.reps || 1) - calendarAssignmentsForMeal(meal.id)); }
       function calendarSlotElement(date, slot) {
         const fixed = fixedCalendarRule(date, slot);
@@ -3846,16 +3931,15 @@
         const info = fixed || (assigned
           ? { title: assigned.name, meta: `${assigned.type === "single" ? "👤 Singolo" : "👥 Coppia"} · ricetta assegnata`, kind: "planned", badges: [`${calendarAvailability(assigned)}/${assigned.reps || 1} porzioni libere`] }
           : calendarGuidance(date, slot));
-        const el = document.createElement(fixed ? "div" : "button");
-        if (!fixed) el.type = "button";
-        el.className = `calendar-slot ${info.kind || ""}${fixed ? " fixed" : ""}`;
-        if (!fixed) {
-          el.setAttribute("aria-label", `${slot === "lunch" ? "Pranzo" : "Cena"} ${CALENDAR_DAY_NAMES[date.getDay()]}: ${assigned ? `modifica ${assigned.name}` : "assegna una ricetta"}`);
-          el.addEventListener("click", () => openCalendarPicker(date, slot));
-        }
+        const el = document.createElement("button");
+        el.type = "button";
+        el.className = `calendar-slot ${info.kind || ""}`;
+        el.setAttribute("aria-label", `${slot === "lunch" ? "Pranzo" : "Cena"} ${CALENDAR_DAY_NAMES[date.getDay()]}: ${fixed ? `modifica ${fixed.title}` : assigned ? `modifica ${assigned.name}` : "assegna una ricetta"}`);
+        el.addEventListener("click", () => openCalendarPicker(date, slot));
         const badges = [...(info.badges || [])];
-        if (assigned) badges.push("Pianificato");
-        el.innerHTML = `<span class="calendar-slot-label">${slot === "lunch" ? "☀ Pranzo" : "☾ Cena"}</span><span class="calendar-slot-title">${escHtml(info.title)}</span><span class="calendar-slot-meta">${escHtml(info.meta)}</span>${badges.length ? `<span class="calendar-badges">${badges.map((badge) => `<span class="calendar-badge">${escHtml(badge)}</span>`).join("")}</span>` : ""}`;
+        if (assigned && !fixed) badges.push("Pianificato");
+        const typeLabel = !fixed && assigned ? calendarGuidance(date, slot).title : "";
+        el.innerHTML = `<span class="calendar-slot-label">${slot === "lunch" ? "☀ Pranzo" : "☾ Cena"}${typeLabel && typeLabel !== "Nessun pasto assegnato" ? ` · ${escHtml(typeLabel)}` : ""}</span><span class="calendar-slot-title">${escHtml(info.title)}</span><span class="calendar-slot-meta">${escHtml(info.meta)}</span>${badges.length ? `<span class="calendar-badges">${badges.map((badge) => `<span class="calendar-badge">${escHtml(badge)}</span>`).join("")}</span>` : ""}`;
         return el;
       }
       function renderCalendar() {
@@ -3883,20 +3967,30 @@
       function calendarMealIsRecommended(meal, date, slot) {
         const recipe = RECIPES.find((item) => item.name === meal.name);
         if (!recipe) return false;
+        const type = calendarTypeFor(date, slot);
+        if (type) return type.vegetarian ? recipeIsVegetarian(recipe) : type.quick ? recipeHas(recipe, ["veloce", "quick"]) : false;
         if (date.getDay() === 6 && slot === "lunch") return recipeHas(recipe, ["veloce", "quick"]);
         if (date.getDay() === 0 && slot === "dinner") return recipeIsVegetarian(recipe);
         return false;
       }
       function openCalendarPicker(date, slot) {
-        if (fixedCalendarRule(date, slot)) return;
         calendarPickerTarget = { date: new Date(date), slot };
         const title = `${slot === "lunch" ? "Pranzo" : "Cena"} · ${CALENDAR_DAY_NAMES[date.getDay()]} ${date.getDate()} ${CALENDAR_MONTH_NAMES[date.getMonth()]}`;
         const guidance = calendarGuidance(date, slot);
+        const fixed = fixedCalendarRule(date, slot);
+        const typeSelect = document.getElementById("calendarType");
+        typeSelect.innerHTML = '<option value="">Impostazione predefinita del profilo</option>' + Object.entries(CALENDAR_TYPES).filter(([, type]) => type.slot === slot).map(([id, type]) => `<option value="${id}">${escHtml(type.label)}</option>`).join("");
+        typeSelect.value = ST.calendarTypes[calendarWeeklyKey(date, slot)] || "";
         document.getElementById("calendarPickerSlot").textContent = title;
-        document.getElementById("calendarPickerHint").textContent = `${guidance.meta}. Ogni assegnazione consuma una delle porzioni pianificate della ricetta.`;
+        document.getElementById("calendarPickerHint").textContent = fixed ? `${fixed.title}. Questa fascia non richiede una ricetta. Se era già assegnata, resta salvata e riappare scegliendo una fascia a casa.` : `${guidance.meta}. Ogni assegnazione consuma una delle porzioni pianificate della ricetta.`;
         const list = document.getElementById("calendarPickerList");
         list.innerHTML = "";
         const assigned = getCalendarAssignment(date, slot);
+        if (fixed) {
+          const modal = document.getElementById("calendarModal");
+          modal.classList.add("open"); modal.setAttribute("aria-hidden", "false"); document.body.style.overflow = "hidden";
+          return;
+        }
         if (assigned) {
           const clear = document.createElement("button");
           clear.type = "button";
@@ -3924,6 +4018,21 @@
         modal.classList.add("open");
         modal.setAttribute("aria-hidden", "false");
         document.body.style.overflow = "hidden";
+      }
+      function setCalendarType(value) {
+        if (!calendarPickerTarget) return;
+        const { date, slot } = calendarPickerTarget;
+        if (value && (!CALENDAR_TYPES[value] || CALENDAR_TYPES[value].slot !== slot)) return;
+        const key = calendarWeeklyKey(date, slot);
+        const previous = ST.calendarTypes[key];
+        if (value) ST.calendarTypes[key] = value; else delete ST.calendarTypes[key];
+        if (ST.meals.some((meal) => calendarAssignmentsForMeal(meal.id) > (meal.reps || 1))) {
+          if (previous) ST.calendarTypes[key] = previous; else delete ST.calendarTypes[key];
+          document.getElementById("calendarType").value = previous || "";
+          return toast("⚠️ Una ricetta riattivata supererebbe le porzioni disponibili: libera prima un'altra assegnazione");
+        }
+        saveState(); renderCalendar(); openCalendarPicker(date, slot);
+        toast("✓ Standard settimanale aggiornato");
       }
       function assignCalendarMeal(mealId) {
         const meal = ST.meals.find((item) => item.id === mealId);
