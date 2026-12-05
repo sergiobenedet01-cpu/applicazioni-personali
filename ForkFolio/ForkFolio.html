@@ -34,12 +34,12 @@
       body[data-profile="francesca"] {
         --bg:#120d19; --surface:#1b1322; --surface2:#23192d; --surface3:#30213d;
         --border:rgba(229,196,255,.11); --border2:rgba(229,196,255,.22);
-        --accent:#c49aff; --accent2:#ff8fb8; --single:#b990ff; --double:#ff9dc5;
+        --accent:#c49aff; --accent2:#ff8fb8; --single:#e1b5f6; --double:#6eb7ff;
       }
       body[data-profile="sergio"] {
         --bg:#0b111c; --surface:#111b2b; --surface2:#172438; --surface3:#20324c;
         --border:rgba(184,210,255,.11); --border2:rgba(184,210,255,.22);
-        --accent:#8dbbff; --accent2:#70d5e8; --single:#81b4ff; --double:#ffd279;
+        --accent:#8dbbff; --accent2:#70d5e8; --single:#81b4ff; --double:#f07acb;
       }
       body[data-profile="sergio"] .ambient { background:radial-gradient(ellipse 60% 40% at 20% 10%,rgba(71,139,255,.14),transparent 60%),radial-gradient(ellipse 50% 35% at 80% 85%,rgba(80,195,220,.10),transparent 60%); }
       body[data-profile="francesca"] .ambient { background:radial-gradient(ellipse 60% 40% at 20% 10%,rgba(196,154,255,.13),transparent 60%),radial-gradient(ellipse 50% 35% at 80% 85%,rgba(255,143,184,.10),transparent 60%); }
@@ -1094,6 +1094,8 @@
         line-height: 1.4;
         margin-bottom: 0.4rem;
       }
+      .rc-insights { display:flex; flex-wrap:wrap; gap:.3rem; margin-bottom:.45rem; }
+      .rc-insight { display:inline-flex; align-items:center; gap:.22rem; padding:.12rem .42rem; border:1px solid var(--border2); border-radius:999px; color:var(--muted2); background:var(--surface2); font-size:.62rem; line-height:1.5; }
       .rc-tags {
         display: flex;
         flex-wrap: wrap;
@@ -1477,6 +1479,24 @@
       .calendar-pick { width:100%; padding:.65rem .7rem; border:1px solid var(--border); border-radius:var(--r3); color:var(--text); background:var(--surface2); text-align:left; cursor:pointer; font:600 .78rem "Plus Jakarta Sans",sans-serif; }
       .calendar-pick:hover { border-color:var(--accent); }
       .calendar-pick:disabled { opacity:.5; cursor:not-allowed; }
+      .calendar-people { display:flex; gap:.5rem; margin:.65rem 0 .25rem; }
+      .calendar-people[hidden] { display:none; }
+      .calendar-people button { flex:1; min-height:44px; padding:.5rem; border:1px solid var(--border2); border-radius:var(--r3); color:var(--muted2); background:var(--surface2); font:700 .78rem "Plus Jakarta Sans",sans-serif; cursor:pointer; }
+      .calendar-people button[aria-pressed="true"].single { color:var(--single); border-color:var(--single); background:color-mix(in srgb, var(--single) 13%, var(--surface)); }
+      .calendar-people button[aria-pressed="true"].double { color:var(--double); border-color:var(--double); background:color-mix(in srgb, var(--double) 13%, var(--surface)); }
+      .calendar-slot.meal-single { border-color:var(--single); border-left:4px solid var(--single); }
+      .calendar-slot.meal-double { border-color:var(--double); border-left:4px solid var(--double); }
+      .calendar-slot.meal-single .calendar-slot-meta { color:var(--single); }
+      .calendar-slot.meal-double .calendar-slot-meta { color:var(--double); }
+      .calendar-pick.meal-single { border-left:3px solid var(--single); }
+      .calendar-pick.meal-double { border-left:3px solid var(--double); }
+      .tcol:has(#tSl) { border-top:3px solid var(--single); }
+      .tcol:has(#tDl) { border-top:3px solid var(--double); }
+      .tcol-title { line-height:1.35; }
+      .t-meal { align-items:center; gap:.5rem; }
+      .t-name { min-width:0; overflow-wrap:anywhere; }
+      .r-dot { margin-top:.4rem; }
+      :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
       .calendar-pick small { display:block; color:var(--muted); margin-top:.16rem; }
       .calendar-picker-empty { color:var(--muted); font-size:.8rem; line-height:1.5; margin:.8rem 0; }
       .si-qty {
@@ -2781,6 +2801,10 @@
           <span>La scelta si ripete ogni settimana per il profilo attivo.</span>
         </label>
         <div class="backup-preview" id="calendarPickerHint"></div>
+        <div class="calendar-people" id="calendarPeople" role="group" aria-label="Tipo di pasto" hidden>
+          <button type="button" class="single" id="calendarSingle" aria-pressed="false" onclick="setCalendarPeople('single')">👤 Singolo</button>
+          <button type="button" class="double" id="calendarDouble" aria-pressed="false" onclick="setCalendarPeople('double')">👥 Coppia</button>
+        </div>
         <div class="calendar-picker-list" id="calendarPickerList"></div>
         <div class="reps-btns">
           <button class="reps-btn cancel" type="button" onclick="closeCalendarPicker()">✕</button>
@@ -3469,6 +3493,18 @@
       const recipeHaystack = (recipe) => [recipe.name, recipe.cat, ...(recipe.tags || []), ...Object.values(recipe.ing || {}).flat()].join(" ").toLocaleLowerCase("it");
       const recipeHas = (recipe, words) => words.some((word) => recipeHaystack(recipe).includes(word));
       const recipeIsVegetarian = (recipe) => !recipeHas(recipe, [...MEAT_WORDS, ...POULTRY_WORDS, ...FISH_WORDS]);
+      function recipeInsights(recipe) {
+        const tags = (recipe.tags || []).map((tag) => tag.toLocaleLowerCase("it"));
+        const insights = [];
+        if (tags.includes("vegano") || tags.includes("vegan")) insights.push(["🌱", "Vegana"]);
+        else if (tags.includes("vegetariano")) insights.push(["🌿", "Vegetariana"]);
+        else if (recipeHas(recipe, FISH_WORDS)) insights.push(["🐟", "Pesce"]);
+        else if (recipeHas(recipe, POULTRY_WORDS)) insights.push(["🐔", "Avicoli"]);
+        else if (recipeHas(recipe, MEAT_WORDS)) insights.push(["🥩", "Carne"]);
+        if (tags.some((tag) => tag === "veloce" || tag === "quick")) insights.push(["⚡", "Veloce"]);
+        else if (tags.includes("weekend")) insights.push(["✨", "Weekend"]);
+        return insights;
+      }
       const RECIPE_FILTERS = [
         { id: "all", label: "Tutte", test: () => true },
         { id: "meat", label: "🥩 Carne", test: (recipe) => recipeHas(recipe, MEAT_WORDS) },
@@ -3556,6 +3592,7 @@
           const tags = Array.isArray(r.tags) ? r.tags : [];
           card.innerHTML = `
       <div class="rc-name">${escHtml(r.name)}</div>
+      <div class="rc-insights">${recipeInsights(r).map(([icon, label]) => `<span class="rc-insight"><span aria-hidden="true">${icon}</span>${escHtml(label)}</span>`).join("")}</div>
       <div class="rc-tags">${tags.map((t) => `<span class="rc-tag">${escHtml(t)}</span>`).join("")}</div>
       ${Array.isArray(r.steps) && r.steps.length ? `<details style="margin:.55rem 0;color:var(--muted2);font-size:.76rem"><summary style="cursor:pointer;color:var(--accent)">Ingredienti e preparazione</summary><div style="margin-top:.45rem"><strong>Ingredienti:</strong> ${Object.values(r.ing || {}).flat().map(escHtml).join(", ")}<ol style="padding-left:1.2rem;margin-top:.4rem">${r.steps.map((step) => `<li>${escHtml(step)}</li>`).join("")}</ol></div></details>` : ""}
       <div class="rc-actions">
@@ -3872,6 +3909,7 @@
       const CALENDAR_DAY_NAMES = ["Domenica", "Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato"];
       const CALENDAR_MONTH_NAMES = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
       let calendarPickerTarget = null;
+      let calendarPickerPeople = "single";
       function calendarDateKey(date) {
         const year = date.getFullYear();
         const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -3934,7 +3972,7 @@
           : calendarGuidance(date, slot));
         const el = document.createElement("button");
         el.type = "button";
-        el.className = `calendar-slot ${info.kind || ""}`;
+        el.className = `calendar-slot ${info.kind || ""}${assigned && !fixed ? ` meal-${assigned.type}` : ""}`;
         el.setAttribute("aria-label", `${slot === "lunch" ? "Pranzo" : "Cena"} ${CALENDAR_DAY_NAMES[date.getDay()]}: ${fixed ? `modifica ${fixed.title}` : assigned ? `modifica ${assigned.name}` : "assegna una ricetta"}`);
         el.addEventListener("click", () => openCalendarPicker(date, slot));
         const badges = [...(info.badges || [])];
@@ -3974,6 +4012,7 @@
         return false;
       }
       function openCalendarPicker(date, slot) {
+        const sameSlot = calendarPickerTarget && calendarSlotKey(calendarPickerTarget.date, calendarPickerTarget.slot) === calendarSlotKey(date, slot);
         calendarPickerTarget = { date: new Date(date), slot };
         const title = `${slot === "lunch" ? "Pranzo" : "Cena"} · ${CALENDAR_DAY_NAMES[date.getDay()]} ${date.getDate()} ${CALENDAR_MONTH_NAMES[date.getMonth()]}`;
         const guidance = calendarGuidance(date, slot);
@@ -3986,6 +4025,13 @@
         const list = document.getElementById("calendarPickerList");
         list.innerHTML = "";
         const assigned = getCalendarAssignment(date, slot);
+        if (!sameSlot) calendarPickerPeople = assigned?.type || (guidance.coupleOnly ? "double" : "single");
+        if (guidance.coupleOnly) calendarPickerPeople = "double";
+        const people = document.getElementById("calendarPeople");
+        people.hidden = Boolean(fixed);
+        document.getElementById("calendarSingle").hidden = Boolean(guidance.coupleOnly);
+        document.getElementById("calendarSingle").setAttribute("aria-pressed", String(calendarPickerPeople === "single"));
+        document.getElementById("calendarDouble").setAttribute("aria-pressed", String(calendarPickerPeople === "double"));
         if (fixed) {
           const modal = document.getElementById("calendarModal");
           modal.classList.add("open"); modal.setAttribute("aria-hidden", "false"); document.body.style.overflow = "hidden";
@@ -3999,14 +4045,17 @@
           clear.addEventListener("click", clearCalendarAssignment);
           list.appendChild(clear);
         }
-        const meals = [...ST.meals].filter((meal) => !guidance.coupleOnly || meal.type === "double").sort((a, b) => Number(calendarMealIsRecommended(b, date, slot)) - Number(calendarMealIsRecommended(a, date, slot)) || a.name.localeCompare(b.name, "it"));
+        const meals = [...ST.meals].filter((meal) => meal.type === calendarPickerPeople).sort((a, b) => Number(calendarMealIsRecommended(b, date, slot)) - Number(calendarMealIsRecommended(a, date, slot)) || a.name.localeCompare(b.name, "it"));
         if (!meals.length) {
-          list.innerHTML += '<div class="calendar-picker-empty">Aggiungi prima una ricetta al tracker: sarà poi disponibile qui senza creare una seconda lista della spesa.</div>';
+          const empty = document.createElement("div");
+          empty.className = "calendar-picker-empty";
+          empty.textContent = `Nessun pasto ${calendarPickerPeople === "single" ? "singolo" : "di coppia"} nel tracker. Aggiungine uno al piano per assegnarlo qui.`;
+          list.appendChild(empty);
         } else {
           meals.forEach((meal) => {
             const button = document.createElement("button");
             button.type = "button";
-            button.className = "calendar-pick";
+            button.className = `calendar-pick meal-${meal.type}`;
             const available = calendarAvailability(meal) + Number(assigned?.id === meal.id);
             button.disabled = available < 1;
             button.innerHTML = `${escHtml(meal.name)}<small>${meal.type === "single" ? "👤 Singolo" : "👥 Coppia"} · ${available}/${meal.reps || 1} porzioni disponibili${calendarMealIsRecommended(meal, date, slot) ? " · consigliata" : ""}</small>`;
@@ -4018,6 +4067,12 @@
         modal.classList.add("open");
         modal.setAttribute("aria-hidden", "false");
         document.body.style.overflow = "hidden";
+      }
+      function setCalendarPeople(type) {
+        if (!calendarPickerTarget || !["single", "double"].includes(type)) return;
+        if (type === "single" && calendarGuidance(calendarPickerTarget.date, calendarPickerTarget.slot).coupleOnly) return;
+        calendarPickerPeople = type;
+        openCalendarPicker(calendarPickerTarget.date, calendarPickerTarget.slot);
       }
       function setCalendarType(value) {
         if (!calendarPickerTarget) return;
@@ -4037,6 +4092,7 @@
       function assignCalendarMeal(mealId) {
         const meal = ST.meals.find((item) => item.id === mealId);
         if (!calendarPickerTarget || !meal) return;
+        if (fixedCalendarRule(calendarPickerTarget.date, calendarPickerTarget.slot) || meal.type !== calendarPickerPeople || (calendarGuidance(calendarPickerTarget.date, calendarPickerTarget.slot).coupleOnly && meal.type !== "double")) return;
         const current = getCalendarAssignment(calendarPickerTarget.date, calendarPickerTarget.slot);
         if (current?.id !== mealId && calendarAvailability(meal) < 1) return toast("⚠️ Hai già distribuito tutte le porzioni di questa ricetta");
         ST.calendarAssignments[calendarSlotKey(calendarPickerTarget.date, calendarPickerTarget.slot)] = { mealId };
