@@ -2910,9 +2910,9 @@
         }
         const customStaples = {};
         const calendarTypes = {};
-        const validCalendarTypes = ["canteen", "lunch_home", "dinner_home", "dinner_vegetarian", "lunch_vegetarian", "dinner_special", "lunch_quick"];
+        const validCalendarTypes = ["canteen", "lunch_home", "dinner_home", "dinner_vegetarian", "lunch_vegetarian", "dinner_special", "dinner_restaurant", "lunch_quick"];
         if (value.calendarTypes && typeof value.calendarTypes === "object" && !Array.isArray(value.calendarTypes)) Object.entries(value.calendarTypes).forEach(([key, type]) => {
-          if (/^[0-6]:(lunch|dinner)$/.test(key) && validCalendarTypes.includes(type) && ((key.endsWith(":lunch") && ["canteen", "lunch_home", "lunch_vegetarian", "lunch_quick"].includes(type)) || (key.endsWith(":dinner") && ["dinner_home", "dinner_vegetarian", "dinner_special"].includes(type)))) calendarTypes[key] = type;
+          if (/^[0-6]:(lunch|dinner)$/.test(key) && validCalendarTypes.includes(type) && ((key.endsWith(":lunch") && ["canteen", "lunch_home", "lunch_vegetarian", "lunch_quick"].includes(type)) || (key.endsWith(":dinner") && ["dinner_home", "dinner_vegetarian", "dinner_special", "dinner_restaurant"].includes(type)))) calendarTypes[key] = type;
         });
         if (value.customStaples && typeof value.customStaples === "object" && !Array.isArray(value.customStaples)) {
           Object.entries(value.customStaples).forEach(([category, items]) => {
@@ -3885,7 +3885,8 @@
         dinner_home: { label:"Cena a casa", slot:"dinner" },
         dinner_vegetarian: { label:"Cena leggera vegetariana", slot:"dinner", kind:"light", vegetarian:true },
         lunch_vegetarian: { label:"Pranzo leggero vegetariano", slot:"lunch", kind:"light", vegetarian:true },
-        dinner_special: { label:"Cena speciale", slot:"dinner", kind:"special" },
+        dinner_special: { label:"Cena speciale a casa", slot:"dinner", kind:"special" },
+        dinner_restaurant: { label:"Cena fuori al ristorante", slot:"dinner", fixed:true, kind:"fixed-away" },
         lunch_quick: { label:"Pranzo veloce", slot:"lunch", kind:"special", quick:true },
       };
       function calendarWeeklyKey(date, slot) { return `${date.getDay()}:${slot}`; }
@@ -3909,8 +3910,8 @@
         if (custom) return { title:custom.label, meta:custom.vegetarian ? "Preferenza vegetariana · assegna una ricetta" : custom.quick ? "Priorità alle ricette veloci" : "Assegna una ricetta dal piano", kind:custom.kind || "empty", badges:custom.vegetarian ? ["Vegetariana"] : custom.quick ? ["Veloce"] : [] };
         const day = date.getDay();
         if (activeProfile === "francesca" && day === 3 && slot === "dinner") return { title: "Cena di coppia con Sergio", meta: "Scegli una ricetta di coppia", kind: "special", badges: ["Coppia"], coupleOnly: true };
-        if (day === 6 && slot === "lunch") return { title: "Pranzo da pianificare", meta: "Priorità: ricette veloci", kind: "special", badges: ["Veloce", "Inizio ciclo"] };
-        if (day === 6 && slot === "dinner") return { title: "Cena speciale", meta: "Scegli liberamente una ricetta per l'occasione", kind: "special", badges: ["Cena speciale"] };
+        if (day === 6 && slot === "lunch") return { title: "Pranzo a casa", meta: "Assegna una ricetta dal piano", kind: "empty", badges: ["Inizio ciclo"] };
+        if (day === 6 && slot === "dinner") return { title: "Cena speciale a casa", meta: "Scegli liberamente una ricetta per l'occasione", kind: "special", badges: ["Cena speciale a casa"] };
         if (day === 0 && slot === "dinner") return { title: "Cena leggera vegetariana", meta: "Priorità: ricette leggere e vegetariane", kind: "light", badges: ["Leggera", "Vegetariana"] };
         return { title: "Nessun pasto assegnato", meta: "Assegna una ricetta già nel piano", kind: "empty", badges: [] };
       }
@@ -3969,7 +3970,6 @@
         if (!recipe) return false;
         const type = calendarTypeFor(date, slot);
         if (type) return type.vegetarian ? recipeIsVegetarian(recipe) : type.quick ? recipeHas(recipe, ["veloce", "quick"]) : false;
-        if (date.getDay() === 6 && slot === "lunch") return recipeHas(recipe, ["veloce", "quick"]);
         if (date.getDay() === 0 && slot === "dinner") return recipeIsVegetarian(recipe);
         return false;
       }
