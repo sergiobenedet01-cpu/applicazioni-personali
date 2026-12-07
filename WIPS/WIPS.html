@@ -3224,6 +3224,8 @@
         Object.keys(snapshotNovember24).forEach(function (id) { knownFallbackPrices[id].push(snapshotNovember24[id]); });
         var snapshotNovember26 = { bitcoin:55017.96, ethereum:1533.10, solana:64.15, polkadot:0.6019, ripple:0.8632, avalanche:6.03, chainlink:8.30, dogecoin:0.0511, cardano:0.1342, "XAIX.DE":188.16, "WNUC.L":30.34, "QNTM.L":19.76, "RBOT.L":16.31, CIBR:54, "CEA1.DE":227.55, COPX:40.90, "core-stoxx-europe-600":314.95, "msci-japan":99.36, "ftse-developed-asia-pacific":43.15 };
         Object.keys(snapshotNovember26).forEach(function (id) { knownFallbackPrices[id].push(snapshotNovember26[id]); });
+        var snapshotDecember4 = { bitcoin:47409.84, ethereum:1437.05, solana:62.46, polkadot:0.5663, ripple:0.7754, avalanche:5.64, chainlink:7.85, dogecoin:0.0516, cardano:0.1293, "XAIX.DE":200.55, "WNUC.L":34.04, "QNTM.L":23.06, "RBOT.L":17.23, CIBR:62.52, "CEA1.DE":240.95, COPX:45.11, "core-stoxx-europe-600":324.70, "msci-japan":104.98, "ftse-developed-asia-pacific":47.00 };
+        Object.keys(snapshotDecember4).forEach(function (id) { knownFallbackPrices[id].push(snapshotDecember4[id]); });
         Object.keys(knownFallbackPrices).forEach(function (id) {
           if (knownFallbackPrices[id].indexOf(prices[id]) >= 0) {
             prices[id] = DEFAULT_PRICES[id];
