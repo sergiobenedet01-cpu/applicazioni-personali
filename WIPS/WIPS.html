@@ -2842,7 +2842,7 @@
     <link rel="stylesheet" href="WIPS-allocation-lab.css?v=2026-11-05-guided" />
     <link rel="stylesheet" href="WIPS-mobile.css?v=2026-11-05-guided" />
     <link rel="stylesheet" href="WIPS-analytics-charts.css?v=2026-11-11-copy" />
-    <link rel="stylesheet" href="WIPS-dashboard.css?v=2026-11-27-guides" />
+    <link rel="stylesheet" href="WIPS-dashboard.css?v=2026-12-07-decision" />
   </head>
   <body class="tab-crypto">
     <!--
@@ -2892,6 +2892,7 @@
         </button>
       </div>
       <div class="hnav">
+        <button class="np" id="nb-decision" onclick="switchTab('decision')">🔎 Confronta</button>
         <button class="np nav-dashboard" id="nb-dashboard" onclick="switchTab('dashboard')">📊 Dashboard</button>
         <button class="np on" id="nb-crypto" onclick="switchTab('crypto')">
           🪙 Crypto
@@ -3040,6 +3041,7 @@
     <div id="sec-edit" class="sec"></div>
     <div id="sec-budget" class="sec"></div>
     <div id="sec-allocation" class="sec"></div>
+    <div id="sec-decision" class="sec"></div>
 
     <footer>
       <span>💾 Salvataggio automatico · Crypto aggiornabili da Kraken</span>
@@ -3049,6 +3051,7 @@
     <script src="WIPS-data.js"></script>
     <script src="WIPS-analytics-charts.js?v=2026-11-11-copy"></script>
     <script src="WIPS-dashboard.js?v=2026-11-27-guides"></script>
+    <script src="WIPS-decision.js?v=2026-12-07"></script>
     <script>
       /* ═══════════════════════════════════════════════════════════════════
         DATA & STORAGE
@@ -3083,6 +3086,7 @@
       var STORAGE_KEY = "spm9";
 
       var TAB_IDS = [
+        "decision",
         "dashboard",
         "crypto",
         "etf",
@@ -3400,6 +3404,7 @@
         });
         if (t === "edit") renderEditor();
         if (t === "budget") renderBudget();
+        if (t === "decision") renderDecisionTools();
         if (t === "dashboard" && typeof renderPortfolioDashboard === "function") renderPortfolioDashboard();
         if (t === "allocation" && typeof renderAllocationLab === "function")
           renderAllocationLab();
@@ -4560,6 +4565,7 @@
         renderTables(add, portfolio);
         if (portfolio.fondi.length) renderFondi(add, portfolio);
         renderAllSection(add, portfolio);
+        if (g("sec-decision") && g("sec-decision").classList.contains("on")) renderDecisionTools();
         if (g("sec-dashboard") && g("sec-dashboard").classList.contains("on") && typeof renderPortfolioDashboard === "function") renderPortfolioDashboard(portfolio);
         if (
           g("sec-allocation") &&
@@ -6136,6 +6142,6 @@
       /* ═════════════════════════════════════════════════════════════════════ */
     </script>
     <script src="WIPS-allocation-lab.js?v=2026-11-05-guided"></script>
-    <script src="WIPS-mobile.js?v=2026-11-26-dashboard"></script>
+    <script src="WIPS-mobile.js?v=2026-12-07-decision"></script>
   </body>
 </html>

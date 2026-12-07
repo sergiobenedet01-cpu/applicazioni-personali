@@ -87,6 +87,10 @@
 .dash-foot { margin-top:18px; }
 body.tab-dashboard .sb { display:none; }
 body.tab-dashboard .cw { display:none; }
+body.tab-decision .cw, body.tab-decision .sb { display:none; }
+body.tab-decision .dash-card { margin-bottom:16px; }
+body.tab-decision table { width:100%; min-width:720px; margin:14px 0; border-collapse:collapse; }
+body.tab-decision th, body.tab-decision td { text-align:left; padding:10px; border-bottom:1px solid rgba(255,255,255,.08); }
 body.tab-dashboard .sec { max-width:none; }
 /* Colori di navigazione per famiglie funzionali. */
 #nb-crypto, #nb-etf, #nb-all { color:#b4b9ff; border-color:rgba(145,151,255,.22); }
