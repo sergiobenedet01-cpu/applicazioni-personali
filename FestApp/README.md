@@ -1,4 +1,4 @@
-# Feast Mode — Party Planner
+# FestApp — Party Planner
 
 Planner statico per organizzare un evento: invitati, profili Food e Bevande, menu modulare, cocktail, budget e lista della spesa. Funziona senza account, build, backend o dipendenze esterne.
 
@@ -16,6 +16,7 @@ Planner statico per organizzare un evento: invitati, profili Food e Bevande, men
 - Scheda evento locale con nome, data, luogo, note, budget obiettivo e costo stimato per ospite.
 - RSVP per invitato (confermato, forse, invitato, assente), gruppi facoltativi e scelta esplicita se includere i “forse” nei calcoli.
 - Controllo di completezza, spesa sul campo mobile-first, fogli operativi stampabili, piano avanzi e libreria locale di eventi/template.
+- La lista delle voci ancora da acquistare può essere copiata per condividerla in chat, se il browser consente l'accesso agli appunti.
 
 Le stime Food e Bevande sono uno strumento di organizzazione, non raccomandazioni nutrizionali o di consumo.
 
@@ -24,7 +25,7 @@ Le stime Food e Bevande sono uno strumento di organizzazione, non raccomandazion
 Per una consultazione rapida si può aprire `index.html` direttamente in un browser moderno. Per usare IndexedDB e provare la stessa modalità prevista per una futura pubblicazione, avvia un normale server statico dalla cartella del progetto:
 
 ```sh
-cd Grill-and-Glass
+cd FestApp
 python3 -m http.server 4173
 ```
 
@@ -37,7 +38,7 @@ Non c’è una fase di build: questa stessa cartella è pronta per un hosting st
 Non sono necessari pacchetti aggiuntivi:
 
 ```sh
-cd Grill-and-Glass
+cd FestApp
 node scripts/verify.mjs
 node --test tests/calculations.test.mjs
 ```
@@ -47,7 +48,7 @@ La verifica statica controlla file collegati, percorsi relativi e sintassi. I te
 ## Struttura
 
 ```text
-Grill-and-Glass/
+FestApp/
 ├── index.html                 # Pagina, navigazione e accessibilità di base
 ├── css/app.css                # Design condiviso e breakpoint responsive
 ├── data/
