@@ -2615,6 +2615,13 @@
                       <select id="customIngSubcategory" aria-label="Sottocategoria ingrediente"></select>
                       <button class="bb bc" type="submit">＋ Aggiungi ingrediente</button>
                     </form>
+                    <form class="custom-ing-form" onsubmit="moveIngredient(event)">
+                      <label for="moveIngName">Sposta un ingrediente in un'altra categoria</label>
+                      <select id="moveIngName" aria-label="Ingrediente da spostare" required></select>
+                      <select id="moveIngCategory" aria-label="Categoria di destinazione" onchange="populateMoveIngredientSubcategories()" required></select>
+                      <select id="moveIngSubcategory" aria-label="Sottocategoria di destinazione" required></select>
+                      <button class="bb bc" type="submit">⇄ Sposta ingrediente</button>
+                    </form>
                   </div>
                 </div>
               </div>
@@ -2918,6 +2925,7 @@
         customStaples: {},
         includedStaples: {},
         customIngredients: {},
+        ingredientLocations: {},
       };
 
       function clampStateNumber(value, min, max = 21) {
@@ -2983,6 +2991,15 @@
             });
           });
         }
+        const ingredientLocations = {};
+        const knownIngredients = new Set([...Object.values(INGREDIENTS).flatMap((groups) => Object.values(groups).flat()), ...Object.values(customIngredients).flatMap((groups) => Object.values(groups).flat())]);
+        if (value.ingredientLocations && typeof value.ingredientLocations === "object" && !Array.isArray(value.ingredientLocations)) {
+          Object.entries(value.ingredientLocations).forEach(([name, location]) => {
+            if (knownIngredients.has(name) && location && typeof location === "object" && Object.hasOwn(INGREDIENTS, location.category) && Object.hasOwn(INGREDIENTS[location.category], location.subcategory)) {
+              Object.defineProperty(ingredientLocations, name, { value: { category: location.category, subcategory: location.subcategory }, enumerable: true, writable: true, configurable: true });
+            }
+          });
+        }
         const maxId = meals.reduce((max, meal) => Math.max(max, meal.id), 0);
         return {
           sM: clampStateNumber(value.sM, 0), sR: clampStateNumber(value.sR, 1),
@@ -2993,7 +3010,7 @@
           recipeSort: ["default", "alpha", "category", "favorites"].includes(value.recipeSort) ? value.recipeSort : "default",
           favoriteRecipeIds, shopChecks, hidePurchased: value.hidePurchased === true,
           calendarAssignments, calendarTypes,
-          customStaples, includedStaples, customIngredients,
+          customStaples, includedStaples, customIngredients, ingredientLocations,
         };
       }
       function stateForStorage() {
@@ -3002,7 +3019,7 @@
           meals: ST.meals, nextId: ST.nextId, activeRCat: ST.activeRCat, recipeSearch: ST.recipeSearch,
           recipeFilter: ST.recipeFilter, recipeSort: ST.recipeSort,
           favoriteRecipeIds: ST.favoriteRecipeIds, shopChecks: ST.shopChecks,
-          hidePurchased: ST.hidePurchased, calendarAssignments: ST.calendarAssignments, calendarTypes: ST.calendarTypes, customStaples: ST.customStaples, includedStaples: ST.includedStaples, customIngredients: ST.customIngredients,
+          hidePurchased: ST.hidePurchased, calendarAssignments: ST.calendarAssignments, calendarTypes: ST.calendarTypes, customStaples: ST.customStaples, includedStaples: ST.includedStaples, customIngredients: ST.customIngredients, ingredientLocations: ST.ingredientLocations,
         };
       }
       function saveState() {
@@ -3048,7 +3065,7 @@
       }
 
       function freshProfileState() {
-        return { sM: 6, sR: 3, dM: 0, dR: 2, meals: [], nextId: 1, selIng: [], activeRCat: "all", recipeSearch: "", recipeFilter: "all", recipeSort: "default", favoriteRecipeIds: [], shopChecks: {}, hidePurchased: false, calendarAssignments: {}, calendarTypes: {}, customStaples: {}, includedStaples: {}, customIngredients: {} };
+        return { sM: 6, sR: 3, dM: 0, dR: 2, meals: [], nextId: 1, selIng: [], activeRCat: "all", recipeSearch: "", recipeFilter: "all", recipeSort: "default", favoriteRecipeIds: [], shopChecks: {}, hidePurchased: false, calendarAssignments: {}, calendarTypes: {}, customStaples: {}, includedStaples: {}, customIngredients: {}, ingredientLocations: {} };
       }
       function renderProfileUI() {
         const meta = PROFILE_META[activeProfile];
@@ -3269,9 +3286,33 @@
       /* ─── INGREDIENT PANEL ────────────────────────── */
       let editingMealId = null;
       function ingredientCatalog() {
-        return Object.fromEntries(Object.entries(INGREDIENTS).map(([category, groups]) => [category,
+        const catalog = Object.fromEntries(Object.entries(INGREDIENTS).map(([category, groups]) => [category,
           Object.fromEntries(Object.entries(groups).map(([subcategory, items]) => [subcategory, [...items, ...(ST.customIngredients[category]?.[subcategory] || [])]])),
         ]));
+        Object.entries(ST.ingredientLocations).forEach(([name, location]) => {
+          Object.values(catalog).forEach((groups) => Object.keys(groups).forEach((sub) => { groups[sub] = groups[sub].filter((item) => item !== name); }));
+          catalog[location.category][location.subcategory].push(name);
+        });
+        return catalog;
+      }
+      function populateMoveIngredientSubcategories() {
+        const category = document.getElementById("moveIngCategory").value;
+        document.getElementById("moveIngSubcategory").replaceChildren(...Object.keys(INGREDIENTS[category] || {}).map((name) => new Option(name, name)));
+      }
+      function moveIngredient(event) {
+        event.preventDefault();
+        const name = document.getElementById("moveIngName").value;
+        const category = document.getElementById("moveIngCategory").value;
+        const subcategory = document.getElementById("moveIngSubcategory").value;
+        const catalog = ingredientCatalog();
+        if (!Object.values(catalog).some((groups) => Object.values(groups).some((items) => items.includes(name))) || !Object.hasOwn(INGREDIENTS, category) || !Object.hasOwn(INGREDIENTS[category], subcategory)) return toast("⚠️ Seleziona un ingrediente e una destinazione validi");
+        Object.defineProperty(ST.ingredientLocations, name, { value: { category, subcategory }, enumerable: true, writable: true, configurable: true });
+        saveState(); renderIngPanel(); filterIngredients(document.getElementById("ingSearch").value);
+        document.getElementById("moveIngName").value = name;
+        document.getElementById("moveIngCategory").value = category;
+        populateMoveIngredientSubcategories();
+        document.getElementById("moveIngSubcategory").value = subcategory;
+        toast("✓ Ingrediente spostato e salvato nel tuo profilo");
       }
       function populateCustomIngredientSubcategories() {
         const category = document.getElementById("customIngCategory").value;
@@ -3301,6 +3342,16 @@
         const tabs = document.getElementById("ingTabs");
         const panes = document.getElementById("ingPanes");
         const catalog = ingredientCatalog();
+        const moveName = document.getElementById("moveIngName");
+        const previousName = moveName.value;
+        const names = [...new Set(Object.values(catalog).flatMap((groups) => Object.values(groups).flat()))].sort((a, b) => a.localeCompare(b, "it"));
+        moveName.replaceChildren(...names.map((name) => new Option(name, name)));
+        if (names.includes(previousName)) moveName.value = previousName;
+        const moveCategory = document.getElementById("moveIngCategory");
+        const previousCategory = moveCategory.value;
+        moveCategory.replaceChildren(...Object.keys(catalog).map((name) => new Option(name, name)));
+        if (Object.hasOwn(catalog, previousCategory)) moveCategory.value = previousCategory;
+        populateMoveIngredientSubcategories();
         const currentIndex = [...tabs.children].findIndex((tab) => tab.classList.contains("active"));
         tabs.innerHTML = "";
         panes.innerHTML = "";
