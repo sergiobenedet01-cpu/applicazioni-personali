@@ -85,6 +85,12 @@
 .dash-compare-values { text-align:right; font: .72rem var(--MO); line-height:1.6; } .dash-compare-values span { color:var(--t3); }
 .dash-warning { padding:12px 14px; background:rgba(249,174,50,.1); border:1px solid rgba(249,174,50,.3); border-radius:12px; color:#ffd38c; margin-bottom:14px; font-size:.8rem; }
 .dash-foot { margin-top:18px; }
+.dash-detail { position:sticky; top:70px; z-index:20; margin:16px 0; background:#182039; }
+.dash-detail p { margin:8px 0; line-height:1.6; }
+.dash-impact-row { display:grid; grid-template-columns:150px minmax(100px,1fr) 120px; gap:12px; align-items:center; width:100%; text-align:left; color:var(--text); border:0; border-top:1px solid rgba(255,255,255,.07); background:transparent; padding:10px 0; cursor:pointer; }
+.dash-impact-track { position:relative; height:12px; background:linear-gradient(to right,transparent 49.8%,#8d9ab4 49.8%,#8d9ab4 50.2%,transparent 50.2%); }
+.dash-impact-track i { position:absolute; height:8px; top:2px; border-radius:5px; }
+.dash-impact-track i.positive { left:50%; background:#50dfbb; } .dash-impact-track i.negative { right:50%; background:#ff7280; }
 body.tab-dashboard .sb { display:none; }
 body.tab-dashboard .cw { display:none; }
 body.tab-decision .cw, body.tab-decision .sb { display:none; }
