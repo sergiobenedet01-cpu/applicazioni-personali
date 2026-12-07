@@ -1360,6 +1360,7 @@
       .staple-add select,.staple-add input { min-width:0; border:1px solid var(--border); border-radius:var(--r3); background:var(--surface2); color:var(--text); padding:.58rem .7rem; font:inherit; }
       .custom-ing-form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.45rem; margin:.8rem 0 0; padding:.75rem; background:var(--surface2); border:1px solid var(--border); border-radius:var(--r3); }
       .custom-ing-form label { grid-column:1/-1; color:var(--muted2); font-size:.72rem; }
+      .custom-ing-form .move-location { grid-column:1/-1; color:var(--muted2); font-size:.72rem; line-height:1.4; }
       .custom-ing-form input,.custom-ing-form select { min-width:0; width:100%; min-height:42px; padding:.5rem; border:1px solid var(--border2); border-radius:var(--r3); color:var(--text); background:var(--surface); font:inherit; font-size:.78rem; }
       .custom-ing-form input { grid-column:1/-1; }
       .custom-ing-form button { grid-column:1/-1; min-height:42px; }
@@ -2617,7 +2618,8 @@
                     </form>
                     <form class="custom-ing-form" onsubmit="moveIngredient(event)">
                       <label for="moveIngName">Sposta un ingrediente in un'altra categoria</label>
-                      <select id="moveIngName" aria-label="Ingrediente da spostare" required></select>
+                      <select id="moveIngName" aria-label="Ingrediente da spostare" onchange="showIngredientLocation()" required></select>
+                      <span class="move-location" id="moveIngLocation" aria-live="polite">Scegli un ingrediente per vedere la sua posizione attuale.</span>
                       <select id="moveIngCategory" aria-label="Categoria di destinazione" onchange="populateMoveIngredientSubcategories()" required></select>
                       <select id="moveIngSubcategory" aria-label="Sottocategoria di destinazione" required></select>
                       <button class="bb bc" type="submit">⇄ Sposta ingrediente</button>
@@ -3299,6 +3301,16 @@
         const category = document.getElementById("moveIngCategory").value;
         document.getElementById("moveIngSubcategory").replaceChildren(...Object.keys(INGREDIENTS[category] || {}).map((name) => new Option(name, name)));
       }
+      function showIngredientLocation() {
+        const name = document.getElementById("moveIngName").value;
+        const label = document.getElementById("moveIngLocation");
+        if (!name) { label.textContent = "Scegli un ingrediente per vedere la sua posizione attuale."; return; }
+        const locations = [];
+        Object.entries(ingredientCatalog()).forEach(([category, groups]) => Object.entries(groups).forEach(([subcategory, items]) => {
+          if (items.includes(name)) locations.push(`${category} / ${subcategory}`);
+        }));
+        label.textContent = locations.length ? `Posizione attuale: ${locations.join(" · ")}` : "Ingrediente non trovato.";
+      }
       function moveIngredient(event) {
         event.preventDefault();
         const name = document.getElementById("moveIngName").value;
@@ -3312,6 +3324,7 @@
         document.getElementById("moveIngCategory").value = category;
         populateMoveIngredientSubcategories();
         document.getElementById("moveIngSubcategory").value = subcategory;
+        showIngredientLocation();
         toast("✓ Ingrediente spostato e salvato nel tuo profilo");
       }
       function populateCustomIngredientSubcategories() {
@@ -3345,8 +3358,9 @@
         const moveName = document.getElementById("moveIngName");
         const previousName = moveName.value;
         const names = [...new Set(Object.values(catalog).flatMap((groups) => Object.values(groups).flat()))].sort((a, b) => a.localeCompare(b, "it"));
-        moveName.replaceChildren(...names.map((name) => new Option(name, name)));
+        moveName.replaceChildren(new Option("Seleziona ingrediente…", ""), ...names.map((name) => new Option(name, name)));
         if (names.includes(previousName)) moveName.value = previousName;
+        showIngredientLocation();
         const moveCategory = document.getElementById("moveIngCategory");
         const previousCategory = moveCategory.value;
         moveCategory.replaceChildren(...Object.keys(catalog).map((name) => new Option(name, name)));
