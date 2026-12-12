@@ -523,6 +523,12 @@
         gap: 1rem;
         max-width: 700px;
       }
+      @media (min-width:1200px) {
+        .setup-grid { grid-template-columns:repeat(2,minmax(0,1fr)) minmax(210px,.85fr); max-width:none; }
+      }
+      .setup-overview { display:flex; flex-direction:column; justify-content:center; gap:.7rem; }
+      .setup-overview-title { color:var(--muted2); font:700 .7rem "Syne",sans-serif; text-transform:uppercase; letter-spacing:.06em; text-align:center; }
+      body.mode-mobile .setup-overview { padding:1rem; }
       .setup-card {
         background: var(--surface);
         border: 1px solid var(--border);
@@ -1783,16 +1789,18 @@
         opacity: 0;
         animation: float linear infinite;
       }
+      .ambient::after { content:""; position:absolute; inset:0; pointer-events:none; opacity:var(--pointer-opacity,0); background:radial-gradient(300px circle at var(--pointer-x,50%) var(--pointer-y,50%), color-mix(in srgb,var(--accent) 10%,transparent),transparent 72%); transition:opacity .25s ease; }
+      @media (prefers-reduced-motion:reduce) { .particle { animation:none; } .ambient::after { display:none; } }
       @keyframes float {
         0% {
           opacity: 0;
           transform: translateY(100vh) translateX(0);
         }
         10% {
-          opacity: 0.25;
+          opacity: 0.42;
         }
         90% {
-          opacity: 0.1;
+          opacity: 0.2;
         }
         100% {
           opacity: 0;
@@ -2559,6 +2567,20 @@
                 ✓ Applica
               </button>
             </div>
+            <div class="setup-card setup-overview" aria-label="Riepilogo calendario">
+              <div class="setup-overview-title">La settimana a colpo d’occhio</div>
+              <div class="ring-wrap">
+                <svg class="ring-svg" width="104" height="104" viewBox="0 0 76 76" role="img" aria-label="Fasce del calendario organizzate nei prossimi sette giorni">
+                  <circle class="ring-track" cx="38" cy="38" r="32" />
+                  <circle class="ring-segment" id="setupRingHome" cx="38" cy="38" r="32" stroke="#81b4ff" />
+                  <circle class="ring-segment" id="setupRingRestaurant" cx="38" cy="38" r="32" stroke="#e9c45d" />
+                  <circle class="ring-segment" id="setupRingCanteen" cx="38" cy="38" r="32" stroke="#f05a62" />
+                  <circle class="ring-segment" id="setupRingPartner" cx="38" cy="38" r="32" stroke="#d998b7" />
+                </svg>
+                <div class="ring-lbl"><strong id="setupRingT">0/14</strong>fasce organizzate · prossimi 7 giorni</div>
+                <div class="ring-legend" id="setupRingLegend" aria-live="polite"></div>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -3252,7 +3274,7 @@
       /* ─── PARTICLES ───────────────────────────────── */
       function buildParticles() {
         const wrap = document.getElementById("particles");
-        for (let i = 0; i < 18; i++) {
+        for (let i = 0; i < 24; i++) {
           const p = document.createElement("div");
           p.className = "particle";
           const x = Math.random() * 100;
@@ -3262,6 +3284,22 @@
           p.style.cssText = `left:${x}%;animation-duration:${dur}s;animation-delay:-${delay}s;--dx:${dx}px;opacity:0;`;
           wrap.appendChild(p);
         }
+      }
+
+      if (window.matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)").matches) {
+        const ambient = document.querySelector(".ambient");
+        let pendingPointer = null, pointerFrame = 0;
+        document.addEventListener("pointermove", (event) => {
+          pendingPointer = [event.clientX, event.clientY];
+          if (pointerFrame) return;
+          pointerFrame = requestAnimationFrame(() => {
+            ambient.style.setProperty("--pointer-x", `${pendingPointer[0]}px`);
+            ambient.style.setProperty("--pointer-y", `${pendingPointer[1]}px`);
+            ambient.style.setProperty("--pointer-opacity", "1");
+            pointerFrame = 0;
+          });
+        }, { passive:true });
+        document.addEventListener("pointerout", (event) => { if (!event.relatedTarget) ambient.style.setProperty("--pointer-opacity", "0"); });
       }
 
       /* ─── SCROLL SECTIONS FADE ────────────────────── */
@@ -4150,16 +4188,20 @@
         const occupied = counts.home + counts.restaurant + counts.canteen + counts.partner;
         let used = 0;
         [["ringHome", counts.home], ["ringRestaurant", counts.restaurant], ["ringCanteen", counts.canteen], ["ringPartner", counts.partner]].forEach(([id, count]) => {
-          const segment = document.getElementById(id);
           const length = circumference * count / 14;
-          segment.setAttribute("stroke-dasharray", `${length} ${circumference - length}`);
-          segment.setAttribute("stroke-dashoffset", String(-used));
+          [id, `setup${id[0].toUpperCase()}${id.slice(1)}`].forEach((segmentId) => {
+            const segment = document.getElementById(segmentId);
+            segment.setAttribute("stroke-dasharray", `${length} ${circumference - length}`);
+            segment.setAttribute("stroke-dashoffset", String(-used));
+          });
           used += length;
         });
         document.getElementById("ringT").textContent = `${occupied}/14`;
+        document.getElementById("setupRingT").textContent = `${occupied}/14`;
         const unassigned = ST.meals.reduce((sum, meal) => sum + calendarAvailability(meal), 0);
         const legend = `<span><i style="background:#81b4ff"></i>🏠 ${counts.home} a casa</span><span><i style="background:#f05a62"></i>🏢 ${counts.canteen} mensa</span><span><i style="background:#e9c45d"></i>🍽 ${counts.restaurant} fuori</span><span><i style="background:#d998b7"></i>🌸 ${counts.partner} dal partner</span><span>◯ ${14 - occupied} da organizzare</span><span class="ring-people">👤 ${counts.single} singoli · 👥 ${counts.double} di coppia${counts.unknown ? ` · ${counts.unknown} senza indicazione` : ""}</span>${unassigned ? `<span class="ring-unassigned">${unassigned} ${unassigned === 1 ? "pasto pianificato da assegnare" : "pasti pianificati da assegnare"}</span>` : ""}`;
         document.getElementById("ringLegend").innerHTML = legend;
+        document.getElementById("setupRingLegend").innerHTML = legend;
         document.getElementById("mobileCalendarSummary").innerHTML = legend;
         const status = document.getElementById("calendarStatus");
         const remaining = 14 - occupied;
@@ -4428,6 +4470,47 @@
         return "🫙 Dispensa";
       }
 
+      // Shopping sections share the recurring-item categories; recipe-only
+      // categories remain available where they add useful distinctions.
+      const SHOP_CATEGORY_MAP = {
+        "🥩 Carni":"Carni", "🐟 Pesce":"Pesce", "🥚 Uova & Latticini":"Frigo e Latticini",
+        "🫘 Legumi":"Legumi", "🍚 Carboidrati":"Carboidrati", "🥦 Frutta & Verdura":"Frutta & Verdura",
+        "🥄 Salse & Condimenti":"Salse", "🧄 Aromi & Spezie":"Spezie", "🫙 Dispensa":"Dispensa"
+      };
+      function buildShoppingGroups() {
+        const items = new Map();
+        function add(name, qty, category, recurring = false) {
+          const key = name.toLocaleLowerCase("it").trim();
+          const existing = items.get(key);
+          if (existing) { existing.qty += qty; if (recurring) existing.category = category; }
+          else items.set(key, { name, qty, category });
+        }
+        ST.meals.forEach((meal) => {
+          const mult = (meal.type === "double" ? 2 : 1) * (meal.reps || 1);
+          Object.values(meal.ing || {}).flat().forEach((name) => add(name, mult, SHOP_CATEGORY_MAP[findShopCategory(name)] || "Dispensa"));
+        });
+        const stapleCategories = new Map();
+        Object.entries(getStaples()).forEach(([category, names]) => names.forEach((name) => {
+          const key = name.toLocaleLowerCase("it").trim();
+          if (!stapleCategories.has(key)) stapleCategories.set(key, category);
+        }));
+        Object.keys(ST.includedStaples).filter((name) => ST.includedStaples[name]).forEach((name) => {
+          const category = stapleCategories.get(name.toLocaleLowerCase("it").trim()) || SHOP_CATEGORY_MAP[findShopCategory(name)] || "Dispensa";
+          add(name, 1, category, true);
+        });
+        const groups = {};
+        items.forEach((item) => (groups[item.category] ||= []).push(item));
+        Object.values(groups).forEach((group) => group.sort((a, b) => a.name.localeCompare(b.name, "it")));
+        return groups;
+      }
+      function shoppingCategoryOrder(groups) {
+        return [...new Set([...Object.keys(STAPLES), "Pesce", "Legumi", "Dispensa", ...Object.keys(groups)])].filter((category) => groups[category]?.length);
+      }
+      function shoppingCategoryLabel(category) {
+        const extra = { Pesce:"🐟", Legumi:"🫘", Dispensa:"🫙" };
+        return `${extra[category] || stapleCategoryStyle(category).icon} ${category}`;
+      }
+
       function renderShop() {
         const wrap = document.getElementById("shopGrid");
         if (!ST.meals.length && !Object.values(ST.includedStaples).some(Boolean)) {
@@ -4439,30 +4522,7 @@
         }
         document.getElementById("shopToggle").disabled = false;
 
-        // Aggregate ingredients: key = normalized name, value = {displayName, qty}
-        const counts = {};
-        ST.meals.forEach((meal) => {
-          const mult = (meal.type === "double" ? 2 : 1) * (meal.reps || 1);
-          (meal.ing ? Object.values(meal.ing).flat() : []).forEach((ing) => {
-            const key = ing.toLowerCase().trim();
-            if (!counts[key]) counts[key] = { name: ing, qty: 0 };
-            counts[key].qty += mult;
-          });
-        });
-
-        // Categorize
-        const catMap = {};
-        Object.values(counts).forEach(({ name, qty }) => {
-          const cat = findShopCategory(name);
-          (catMap[cat] = catMap[cat] || []).push({ name, qty });
-        });
-        const selectedStaples = Object.keys(ST.includedStaples).filter((name) => ST.includedStaples[name]);
-        if (selectedStaples.length) catMap["★ Ricorrenti"] = selectedStaples.map((name) => ({ name, qty: 1 }));
-
-        // Sort items within each category alphabetically
-        Object.values(catMap).forEach((arr) =>
-          arr.sort((a, b) => a.name.localeCompare(b.name, "it")),
-        );
+        const catMap = buildShoppingGroups();
 
         const allItems = Object.values(catMap).flat();
         const checked = allItems.filter((item) => ST.shopChecks[item.name.toLocaleLowerCase("it").trim()]).length;
@@ -4470,13 +4530,13 @@
         const toggle = document.getElementById("shopToggle");
         toggle.textContent = ST.hidePurchased ? "Mostra acquistati" : "Nascondi acquistati";
         toggle.setAttribute("aria-pressed", String(ST.hidePurchased));
-        const ordered = [...Object.keys(SHOP_CATS), "★ Ricorrenti"].filter((c) => catMap[c]);
+        const ordered = shoppingCategoryOrder(catMap);
         wrap.innerHTML = ordered
           .map((cat) => {
             const items = catMap[cat].filter((item) => !ST.hidePurchased || !ST.shopChecks[item.name.toLocaleLowerCase("it").trim()]);
             if (!items.length) return "";
             return `<div class="shop-cat">
-      <div class="shop-cat-hdr">${cat}</div>
+      <div class="shop-cat-hdr">${escHtml(shoppingCategoryLabel(cat))}</div>
       <div class="shop-items">${items
         .map((item) => {
           const sid = "si" + Math.random().toString(36).slice(2, 8);
@@ -4630,18 +4690,10 @@
         toast("↺ Spunte azzerate");
       }
       function downloadShoppingList() {
-        const counts = {};
-        ST.meals.forEach((meal) => {
-          const mult = (meal.type === "double" ? 2 : 1) * (meal.reps || 1);
-          Object.values(meal.ing || {}).flat().forEach((name) => { const key = name.toLocaleLowerCase("it").trim(); if (!counts[key]) counts[key] = { name, qty: 0, category: findShopCategory(name) }; counts[key].qty += mult; });
-        });
-        const groups = {};
-        Object.values(counts).forEach((item) => (groups[item.category] ||= []).push(item));
-        const recurring = Object.keys(ST.includedStaples).filter((name) => ST.includedStaples[name]).map((name) => ({ name, qty: 1 }));
-        if (recurring.length) groups["★ Ricorrenti"] = recurring;
+        const groups = buildShoppingGroups();
         const lines = [`LISTA DELLA SPESA · ${PROFILE_META[activeProfile].name}`, ""];
-        [...Object.keys(SHOP_CATS), "★ Ricorrenti"].filter((cat) => groups[cat]).forEach((category) => {
-          lines.push(category);
+        shoppingCategoryOrder(groups).forEach((category) => {
+          lines.push(shoppingCategoryLabel(category));
           groups[category].sort((a, b) => a.name.localeCompare(b.name, "it")).forEach((item) => {
             const purchased = ST.shopChecks[item.name.toLocaleLowerCase("it").trim()] === true;
             lines.push(`${purchased ? "✓" : "□"} ${item.name} ×${item.qty}${purchased ? " — già acquistato" : ""}`);
