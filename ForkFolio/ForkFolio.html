@@ -2271,6 +2271,19 @@
         body.mode-mobile .rcb2 { font-size: 0.67rem; }
       }
 
+      .quick-panel { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; margin:.8rem 0; padding:.75rem; border:1px solid var(--border); border-radius:var(--r2); background:var(--surface); }
+      .quick-panel[hidden] { display:none; }
+      .quick-panel input, .quick-panel select, .shop-search { min-height:42px; min-width:0; flex:1 1 160px; padding:.5rem .7rem; border:1px solid var(--border2); border-radius:var(--r3); color:var(--text); background:var(--surface2); font:inherit; }
+      .quick-panel button { flex:0 1 auto; width:auto; min-height:42px; }
+      .quick-panel-title { flex-basis:100%; font-weight:700; color:var(--text); }
+      .recent-list { display:flex; flex-wrap:wrap; gap:.45rem; }
+      .recent-item { display:flex; align-items:center; flex-wrap:wrap; gap:.3rem; padding:.45rem .55rem; background:var(--surface2); border:1px solid var(--border); border-radius:var(--r3); }
+      .recent-item button { min-height:36px; }
+      .calendar-slot.needs-planning { border-color:#dfb758 !important; background:rgba(195,153,41,.08) !important; }
+      .calendar-slot.needs-planning .calendar-slot-title { color:#f1d596; }
+      .backup-reminder { color:var(--muted2); font-size:.75rem; }
+      .backup-reminder:empty { display:none; }
+
       /* ─── SECTION FADE-IN ─────────────────────────── */
       section {
         opacity: 0;
@@ -2607,8 +2620,11 @@
           </div>
           <div class="calendar-cycle-note"><span>◷</span><span id="calendarRuleNote">Il ciclo di pianificazione inizia <strong>sabato a pranzo</strong>.</span></div>
           <button class="bb bc" type="button" style="width:auto;margin:0 0 .8rem;min-height:44px" onclick="openNewWeekModal()">↻ Inizia una nuova settimana</button>
+          <div class="quick-panel" aria-label="Settimane tipo"><span class="quick-panel-title">📌 Settimane tipo</span><input id="weekTemplateName" maxlength="60" placeholder="Nome settimana tipo" aria-label="Nome settimana tipo"><button class="bb bc" type="button" onclick="saveWeekTemplate()">Salva settimana</button><select id="weekTemplateSelect" aria-label="Scegli settimana tipo"></select><button class="bb bc" type="button" onclick="applyWeekTemplate()">Applica</button><button class="bb bc" type="button" onclick="deleteWeekTemplate()">Elimina</button></div>
+          <button class="bb bc" id="calendarNextEmpty" type="button" style="width:auto;margin:0 0 .8rem;min-height:44px" onclick="goToNextUnplanned()">↘ Vai al prossimo pasto da organizzare</button>
           <div class="calendar-grid" id="calendarGrid" aria-live="polite"></div>
           <div class="calendar-status" id="calendarStatus" role="status" aria-live="polite"></div>
+          <div class="quick-panel backup-reminder" id="backupReminder" role="status"></div>
         </section>
 
         <!-- ══ 02 ISPIRAZIONE ═══════════════════════════ -->
@@ -2720,6 +2736,7 @@
             </button>
             <div class="coll-body" id="cBBody">
               <div class="coll-content">
+                <div class="quick-panel" id="recentRecipes" aria-label="Ricette recenti" hidden></div>
                 <div class="recipe-tools">
                   <label class="sr-only" for="recipeSearch">Cerca ricette</label>
                   <input id="recipeSearch" class="recipe-search" type="search" placeholder="🔍 Cerca nome, ingrediente, tag o categoria" autocomplete="off" />
@@ -2849,6 +2866,7 @@
               <button class="bb bc" style="flex:none;width:auto;padding:.32rem .85rem;font-size:.68rem" type="button" onclick="downloadShoppingList()">⇩ Lista finale</button>
             </div>
           </div>
+          <input class="shop-search" id="shopSearch" type="search" placeholder="🔍 Cerca nella lista della spesa" aria-label="Cerca nella lista della spesa" style="width:100%;margin-bottom:.8rem">
           <div class="shop-grid" id="shopGrid">
             <div
               style="
@@ -3018,6 +3036,7 @@
         includedStaples: {},
         customIngredients: {},
         ingredientLocations: {},
+        recentRecipeIds: [], weekTemplates: [], lastBackupAt: "", backupReminderDismissedAt: "",
       };
 
       function clampStateNumber(value, min, max = 21) {
@@ -3103,6 +3122,9 @@
           favoriteRecipeIds, shopChecks, hidePurchased: value.hidePurchased === true,
           calendarAssignments, calendarTypes,
           customStaples, includedStaples, customIngredients, ingredientLocations,
+          recentRecipeIds: Array.isArray(value.recentRecipeIds) ? [...new Set(value.recentRecipeIds.filter(id => Number.isInteger(id) && knownIds.has(id)))].slice(0,8) : [],
+          weekTemplates: Array.isArray(value.weekTemplates) ? value.weekTemplates.filter(t => t && typeof t.name === "string" && t.name.trim() && t.snapshot && typeof t.snapshot === "object" && Array.isArray(t.snapshot.meals)).slice(0,20).map(t => ({name:t.name.trim().slice(0,60),snapshot:t.snapshot})) : [],
+          lastBackupAt: typeof value.lastBackupAt === "string" ? value.lastBackupAt : "", backupReminderDismissedAt: typeof value.backupReminderDismissedAt === "string" ? value.backupReminderDismissedAt : "",
         };
       }
       function stateForStorage() {
@@ -3111,7 +3133,7 @@
           meals: ST.meals, nextId: ST.nextId, activeRCat: ST.activeRCat, recipeSearch: ST.recipeSearch,
           recipeFilter: ST.recipeFilter, recipeSort: ST.recipeSort,
           favoriteRecipeIds: ST.favoriteRecipeIds, shopChecks: ST.shopChecks,
-          hidePurchased: ST.hidePurchased, calendarAssignments: ST.calendarAssignments, calendarTypes: ST.calendarTypes, customStaples: ST.customStaples, includedStaples: ST.includedStaples, customIngredients: ST.customIngredients, ingredientLocations: ST.ingredientLocations,
+          hidePurchased: ST.hidePurchased, calendarAssignments: ST.calendarAssignments, calendarTypes: ST.calendarTypes, customStaples: ST.customStaples, includedStaples: ST.includedStaples, customIngredients: ST.customIngredients, ingredientLocations: ST.ingredientLocations, recentRecipeIds: ST.recentRecipeIds, weekTemplates: ST.weekTemplates, lastBackupAt: ST.lastBackupAt, backupReminderDismissedAt: ST.backupReminderDismissedAt,
         };
       }
       function saveState() {
@@ -3143,6 +3165,7 @@
         document.getElementById("recipeSearch").addEventListener("input", (event) => { ST.recipeSearch = event.target.value; saveState(); renderRecipes(); });
         document.getElementById("recipeSort").addEventListener("change", (event) => { ST.recipeSort = event.target.value; saveState(); renderRecipes(); });
         document.getElementById("backupImportInput").addEventListener("change", handleBackupFile);
+        document.getElementById("shopSearch").addEventListener("input", renderShop);
         buildParticles();
         renderIngPanel();
         renderRecCatTabs();
@@ -3157,7 +3180,7 @@
       }
 
       function freshProfileState() {
-        return { sM: 6, sR: 3, dM: 0, dR: 2, meals: [], nextId: 1, selIng: [], activeRCat: "all", recipeSearch: "", recipeFilter: "all", recipeSort: "default", favoriteRecipeIds: [], shopChecks: {}, hidePurchased: false, calendarAssignments: {}, calendarTypes: {}, customStaples: {}, includedStaples: {}, customIngredients: {}, ingredientLocations: {} };
+        return { sM: 6, sR: 3, dM: 0, dR: 2, meals: [], nextId: 1, selIng: [], activeRCat: "all", recipeSearch: "", recipeFilter: "all", recipeSort: "default", favoriteRecipeIds: [], shopChecks: {}, hidePurchased: false, calendarAssignments: {}, calendarTypes: {}, customStaples: {}, includedStaples: {}, customIngredients: {}, ingredientLocations: {}, recentRecipeIds: [], weekTemplates: [], lastBackupAt: "", backupReminderDismissedAt: "" };
       }
       function renderProfileUI() {
         const meta = PROFILE_META[activeProfile];
@@ -3763,6 +3786,10 @@
       }
       function renderRecipes() {
         const grid = document.getElementById("recipesGrid");
+        const recent = document.getElementById("recentRecipes");
+        const recentRecipes = ST.recentRecipeIds.map(id => RECIPES.find(r => r.id === id)).filter(Boolean);
+        recent.hidden = !recentRecipes.length;
+        recent.innerHTML = recentRecipes.length ? `<span class="quick-panel-title">🕘 Ricette recenti</span><div class="recent-list">${recentRecipes.map(r => `<div class="recent-item"><span>${escHtml(r.name)}</span><button class="bb bs" type="button" onclick="addRec(${r.id},'single')" aria-label="Aggiungi ${escHtml(r.name)} come pasto singolo">👤</button><button class="bb bd" type="button" onclick="addRec(${r.id},'double')" aria-label="Aggiungi ${escHtml(r.name)} come pasto di coppia">👥</button></div>`).join("")}</div>` : "";
         grid.innerHTML = "";
         const query = ST.recipeSearch.trim().toLocaleLowerCase("it");
         const activeFilter = RECIPE_FILTERS.find((filter) => filter.id === ST.recipeFilter) || RECIPE_FILTERS[0];
@@ -3916,6 +3943,8 @@
       function addMeal(name, type, ing, reps) {
         reps = Math.max(1, parseInt(reps) || 1);
         ST.meals.push({ id: ST.nextId++, name, type, ing, reps });
+        const recipe = _repsRec && Number.isInteger(_repsRec.id) && RECIPES.find(r => r.id === _repsRec.id && r.name === name);
+        if (recipe) { ST.recentRecipeIds = [recipe.id, ...ST.recentRecipeIds.filter(id => id !== recipe.id)].slice(0,8); renderRecipes(); }
         saveState();
         renderAll();
         const label = type === "single" ? "👤" : "👥";
@@ -3967,6 +3996,8 @@
         renderShop();
         renderMobileHome();
         renderCalendar();
+        renderWeekTemplates();
+        renderBackupReminder();
       }
 
       /* ─── SIDEBAR ─────────────────────────────────── */
@@ -4225,7 +4256,7 @@
         const el = document.createElement("button");
         el.type = "button";
         const extraClass = fixed?.kind === "fixed-work" ? " work-brembo" : fixed?.category === "restaurant" ? " out-restaurant" : fixed?.category === "partner" ? " partner-home" : "";
-        el.className = `calendar-slot ${info.kind || ""}${extraClass}${!fixed && !assigned && info.coupleStyle ? " couple-guidance" : ""}${assigned && !fixed ? ` meal-${assigned.type}` : ""}`;
+        el.className = `calendar-slot ${info.kind || ""}${!fixed && !assigned ? " needs-planning" : ""}${extraClass}${!fixed && !assigned && info.coupleStyle ? " couple-guidance" : ""}${assigned && !fixed ? ` meal-${assigned.type}` : ""}`;
         el.setAttribute("aria-label", `${slot === "lunch" ? "Pranzo" : "Cena"} ${CALENDAR_DAY_NAMES[date.getDay()]}: ${fixed ? `modifica ${fixed.title}` : assigned ? `modifica ${assigned.name}` : "assegna una ricetta"}`);
         el.addEventListener("click", () => openCalendarPicker(date, slot));
         const badges = [...(info.badges || [])];
@@ -4439,6 +4470,60 @@
         input.value = ""; saveState(); renderStaples(); renderMobileStaples(); toast("✓ Ingrediente ricorrente aggiunto");
       }
 
+      function renderWeekTemplates() {
+        const select = document.getElementById("weekTemplateSelect");
+        const previous = select.value;
+        select.innerHTML = '<option value="">Scegli settimana salvata…</option>' + ST.weekTemplates.map((t,i) => `<option value="${i}">${escHtml(t.name)}</option>`).join("");
+        if (previous && Number(previous) < ST.weekTemplates.length) select.value = previous;
+      }
+      function saveWeekTemplate() {
+        const input = document.getElementById("weekTemplateName");
+        const name = input.value.trim().slice(0,60);
+        if (!name) return toast("Inserisci un nome per la settimana tipo");
+        if (ST.weekTemplates.some(t => t.name.toLocaleLowerCase("it") === name.toLocaleLowerCase("it"))) return toast("Scegli un nome diverso: esiste già una settimana con questo nome");
+        if (ST.weekTemplates.length >= 20) return toast("Hai raggiunto il limite di 20 settimane tipo");
+        const assignments = {};
+        const today = new Date();
+        for (let i=0;i<7;i++) { const date=new Date(today.getFullYear(),today.getMonth(),today.getDate()+i); for (const slot of ["lunch","dinner"]) { const value=ST.calendarAssignments[calendarSlotKey(date,slot)]; if (value && !fixedCalendarRule(date,slot)) assignments[`${date.getDay()}:${slot}`]={mealId:value.mealId}; } }
+        ST.weekTemplates.push({name, snapshot:JSON.parse(JSON.stringify({sM:ST.sM,sR:ST.sR,dM:ST.dM,dR:ST.dR,meals:ST.meals,calendarTypes:ST.calendarTypes,assignments}))});
+        input.value=""; saveState(); renderWeekTemplates(); renderBackupReminder(); document.getElementById("weekTemplateSelect").value=String(ST.weekTemplates.length-1); toast("✓ Settimana tipo salvata");
+      }
+      function applyWeekTemplate() {
+        const value=document.getElementById("weekTemplateSelect").value;
+        const t=value === "" ? null : ST.weekTemplates[Number(value)];
+        if (!t) return toast("Scegli una settimana tipo");
+        const normalized=normalizeState({...stateForStorage(),...t.snapshot,calendarAssignments:{}});
+        if (!normalized) return toast("⚠️ Settimana tipo non valida");
+        if (!confirm(`Applicare “${t.name}”? Il piano e le assegnazioni correnti saranno sostituiti. Puoi prima scaricare un backup.`)) return;
+        cancelMealEdit();
+        for (const key of ["sM","sR","dM","dR","meals","nextId","calendarTypes"]) ST[key]=normalized[key];
+        ST.calendarAssignments={};
+        const now=new Date();
+        for(let i=0;i<7;i++){const date=new Date(now.getFullYear(),now.getMonth(),now.getDate()+i); for(const slot of ["lunch","dinner"]){const a=t.snapshot.assignments?.[`${date.getDay()}:${slot}`]; if(a && ST.meals.some(m=>m.id===a.mealId)) ST.calendarAssignments[calendarSlotKey(date,slot)]={mealId:a.mealId};}}
+        ["sM","sR","dM","dR"].forEach(id => document.getElementById(id).value=ST[id]);
+        saveState(); hints(); renderAll(); toast("✓ Settimana tipo applicata");
+      }
+      function deleteWeekTemplate() {
+        const value=document.getElementById("weekTemplateSelect").value;
+        const t=value === "" ? null : ST.weekTemplates[Number(value)];
+        if (!t) return toast("Scegli una settimana tipo");
+        if (!confirm(`Eliminare la settimana tipo “${t.name}”? Il piano attuale non cambia.`)) return;
+        ST.weekTemplates.splice(Number(value),1); saveState(); renderWeekTemplates(); toast("Settimana tipo eliminata");
+      }
+      function goToNextUnplanned() {
+        const target=document.querySelector("#calendarGrid .needs-planning");
+        if (!target) return toast("✓ Tutti i pasti sono organizzati");
+        target.scrollIntoView({behavior:"smooth",block:"center",inline:"center"}); target.focus({preventScroll:true});
+      }
+      function renderBackupReminder() {
+        const wrap=document.getElementById("backupReminder");
+        const now=Date.now(), last=Date.parse(ST.lastBackupAt), dismissed=Date.parse(ST.backupReminderDismissedAt);
+        const hasData=ST.meals.length || ST.weekTemplates.length || Object.keys(ST.customStaples).length || Object.keys(ST.customIngredients).length;
+        if (!hasData || (Number.isFinite(last) && now-last < 14*86400000) || (Number.isFinite(dismissed) && now-dismissed < 86400000)) { wrap.innerHTML=""; return; }
+        wrap.innerHTML='<span>💾 Conserva una copia dei tuoi dati sul dispositivo.</span><button class="bb bc" type="button" onclick="downloadBackup()">Scarica backup</button><button class="bb bc" type="button" onclick="dismissBackupReminder()">Ricordamelo domani</button>';
+      }
+      function dismissBackupReminder(){ST.backupReminderDismissedAt=new Date().toISOString();saveState();renderBackupReminder();}
+
       /* ─── SHOPPING LIST ───────────────────────────── */
       function findShopCategory(ingName) {
         const normalized = ingName.toLowerCase().trim();
@@ -4532,14 +4617,15 @@
 
         const allItems = Object.values(catMap).flat();
         const checked = allItems.filter((item) => ST.shopChecks[item.name.toLocaleLowerCase("it").trim()]).length;
-        document.getElementById("shopProgress").textContent = `${checked} / ${allItems.length} acquistati`;
+        document.getElementById("shopProgress").textContent = `${checked} / ${allItems.length} acquistati · ${allItems.length - checked} da comprare`;
         const toggle = document.getElementById("shopToggle");
         toggle.textContent = ST.hidePurchased ? "Mostra acquistati" : "Nascondi acquistati";
         toggle.setAttribute("aria-pressed", String(ST.hidePurchased));
         const ordered = shoppingCategoryOrder(catMap);
+        const query = document.getElementById("shopSearch").value.trim().toLocaleLowerCase("it");
         wrap.innerHTML = ordered
           .map((cat) => {
-            const items = catMap[cat].filter((item) => !ST.hidePurchased || !ST.shopChecks[item.name.toLocaleLowerCase("it").trim()]);
+            const items = catMap[cat].filter((item) => (!ST.hidePurchased || !ST.shopChecks[item.name.toLocaleLowerCase("it").trim()]) && (!query || item.name.toLocaleLowerCase("it").includes(query)));
             if (!items.length) return "";
             return `<div class="shop-cat">
       <div class="shop-cat-hdr">${escHtml(shoppingCategoryLabel(cat))}</div>
@@ -4559,7 +4645,7 @@
         .join("")}</div>
     </div>`;
           })
-          .join("") || '<div class="shop-hidden-note">Tutti gli elementi sono acquistati. Usa “Mostra acquistati” per rivederli.</div>';
+          .join("") || `<div class="shop-hidden-note">${query ? "Nessun prodotto corrisponde alla ricerca." : "Tutti gli elementi sono acquistati. Usa ‘Mostra acquistati’ per rivederli."}</div>`;
         wrap.querySelectorAll(".schk").forEach((checkbox) => {
           checkbox.addEventListener("click", () => toggleChk(checkbox));
         });
@@ -4567,6 +4653,7 @@
 
       /* ─── BACKUP & RESTORE ─────────────────────────── */
       function downloadBackup() {
+        ST.lastBackupAt = new Date().toISOString(); ST.backupReminderDismissedAt = ""; saveState(); renderBackupReminder();
         const backup = {
           schema: BACKUP_SCHEMA,
           version: BACKUP_VERSION,
