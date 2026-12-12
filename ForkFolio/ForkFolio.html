@@ -1544,6 +1544,10 @@
       .calendar-slot.meal-single .calendar-slot-meta, .calendar-slot.meal-double .calendar-slot-meta { color:var(--muted2); }
       .calendar-slot:not(.planned):not(.fixed-work):not(.fixed-away) { border:1px dashed var(--border2); background:var(--surface2); }
       .calendar-slot:not(.planned):not(.fixed-work):not(.fixed-away) .calendar-slot-meta { color:var(--muted2); }
+      .calendar-badge.badge-planned { color:#a0e9bc; background:rgba(58,177,111,.18); }
+      .calendar-status { display:flex; align-items:flex-start; gap:.65rem; margin-top:.85rem; padding:.7rem .85rem; border:1px solid var(--border); border-radius:var(--r3); background:var(--surface); color:var(--muted2); font-size:.75rem; line-height:1.5; }
+      .calendar-status.complete { border-color:rgba(70,176,122,.35); background:rgba(70,176,122,.08); color:#a0e9bc; }
+      .calendar-status-icon { flex:none; font-weight:700; }
       .calendar-badge.badge-single { color:#b5cefa; background:rgba(81,137,219,.2); }
       .ring-legend .ring-people, .ring-legend .ring-unassigned { flex-basis:100%; white-space:normal; text-align:center; }
       .ring-legend .ring-people { margin-top:.3rem; }
@@ -2568,6 +2572,7 @@
           <div class="calendar-cycle-note"><span>◷</span><span id="calendarRuleNote">Il ciclo di pianificazione inizia <strong>sabato a pranzo</strong>.</span></div>
           <button class="bb bc" type="button" style="width:auto;margin:0 0 .8rem;min-height:44px" onclick="openNewWeekModal()">↻ Inizia una nuova settimana</button>
           <div class="calendar-grid" id="calendarGrid" aria-live="polite"></div>
+          <div class="calendar-status" id="calendarStatus" role="status" aria-live="polite"></div>
         </section>
 
         <!-- ══ 02 ISPIRAZIONE ═══════════════════════════ -->
@@ -4156,12 +4161,18 @@
         const legend = `<span><i style="background:#81b4ff"></i>🏠 ${counts.home} a casa</span><span><i style="background:#f05a62"></i>🏢 ${counts.canteen} mensa</span><span><i style="background:#e9c45d"></i>🍽 ${counts.restaurant} fuori</span><span><i style="background:#d998b7"></i>🌸 ${counts.partner} dal partner</span><span>◯ ${14 - occupied} da organizzare</span><span class="ring-people">👤 ${counts.single} singoli · 👥 ${counts.double} di coppia${counts.unknown ? ` · ${counts.unknown} senza indicazione` : ""}</span>${unassigned ? `<span class="ring-unassigned">${unassigned} ${unassigned === 1 ? "pasto pianificato da assegnare" : "pasti pianificati da assegnare"}</span>` : ""}`;
         document.getElementById("ringLegend").innerHTML = legend;
         document.getElementById("mobileCalendarSummary").innerHTML = legend;
+        const status = document.getElementById("calendarStatus");
+        const remaining = 14 - occupied;
+        status.classList.toggle("complete", remaining === 0 && unassigned === 0);
+        const headline = remaining === 0 ? "Calendario completo: tutti i pasti sono organizzati." : `Calendario: ${occupied} di 14 pasti organizzati. ${remaining === 1 ? "Manca 1 pasto" : `Mancano ${remaining} pasti`} da organizzare.`;
+        const extra = unassigned ? ` ${unassigned === 1 ? "Hai 1 pasto nel piano ancora da assegnare." : `Hai ${unassigned} pasti nel piano ancora da assegnare.`}` : "";
+        status.innerHTML = `<span class="calendar-status-icon" aria-hidden="true">${remaining === 0 && unassigned === 0 ? "✓" : "◷"}</span><span>${headline}${extra}</span>`;
       }
       function calendarSlotElement(date, slot) {
         const fixed = fixedCalendarRule(date, slot);
         const assigned = getCalendarAssignment(date, slot);
         const info = fixed || (assigned
-          ? { title: assigned.name, meta: `${assigned.type === "single" ? "👤 Singolo" : "👥 Coppia"} · ricetta assegnata`, kind: "planned", badges: [`${calendarAvailability(assigned)}/${assigned.reps || 1} porzioni libere`] }
+          ? { title: assigned.name, meta: `${assigned.type === "single" ? "👤 Singolo" : "👥 Coppia"} · ricetta assegnata`, kind: "planned", badges: [] }
           : calendarGuidance(date, slot));
         const el = document.createElement("button");
         el.type = "button";
@@ -4175,7 +4186,7 @@
         if (assigned && !fixed) badges.push("Pianificato");
         const typeLabel = !fixed && assigned ? calendarGuidance(date, slot).title : "";
         const ingredients = assigned && !fixed ? Object.values(assigned.ing || {}).flat().join(", ") : "";
-        el.innerHTML = `<span class="calendar-slot-label">${slot === "lunch" ? "☀ Pranzo" : "☾ Cena"}${typeLabel && typeLabel !== "Nessun pasto assegnato" ? ` · ${escHtml(typeLabel)}` : ""}</span><span class="calendar-slot-title">${fixed?.people === "single" ? '<span aria-hidden="true">👤</span> ' : fixed?.people === "double" ? '<span aria-hidden="true">👥</span> ' : ""}${escHtml(info.title)}</span><span class="calendar-slot-meta">${fixed?.kind === "fixed-work" ? "Brembo · " : ""}${escHtml(info.meta)}</span>${ingredients ? `<span class="calendar-slot-ingredients">${escHtml(ingredients)}</span>` : ""}${badges.length ? `<span class="calendar-badges">${badges.map((badge) => `<span class="calendar-badge${badge === "Coppia" ? " badge-couple" : badge === "Singolo" ? " badge-single" : ""}">${escHtml(badge)}</span>`).join("")}</span>` : ""}`;
+        el.innerHTML = `<span class="calendar-slot-label">${slot === "lunch" ? "☀ Pranzo" : "☾ Cena"}${typeLabel && typeLabel !== "Nessun pasto assegnato" ? ` · ${escHtml(typeLabel)}` : ""}</span><span class="calendar-slot-title">${fixed?.people === "single" ? '<span aria-hidden="true">👤</span> ' : fixed?.people === "double" ? '<span aria-hidden="true">👥</span> ' : ""}${escHtml(info.title)}</span><span class="calendar-slot-meta">${fixed?.kind === "fixed-work" ? "Brembo · " : ""}${escHtml(info.meta)}</span>${ingredients ? `<span class="calendar-slot-ingredients">${escHtml(ingredients)}</span>` : ""}${badges.length ? `<span class="calendar-badges">${badges.map((badge) => `<span class="calendar-badge${badge === "Coppia" ? " badge-couple" : badge === "Singolo" ? " badge-single" : badge === "Pianificato" ? " badge-planned" : ""}">${escHtml(badge)}</span>`).join("")}</span>` : ""}`;
         return el;
       }
       function renderCalendar() {
