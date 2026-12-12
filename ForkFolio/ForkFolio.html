@@ -2384,14 +2384,14 @@
           </div>
         </div>
         <div class="ring-wrap">
-          <svg class="ring-svg" width="92" height="92" viewBox="0 0 76 76" role="img" aria-label="Pasti aggiunti al piano e pasti fuori nei prossimi sette giorni">
+          <svg class="ring-svg" width="92" height="92" viewBox="0 0 76 76" role="img" aria-label="Pasti previsti e pasti fuori nei prossimi sette giorni">
             <circle class="ring-track" cx="38" cy="38" r="32" />
             <circle class="ring-segment" id="ringSingle" cx="38" cy="38" r="32" stroke="var(--single)" />
             <circle class="ring-segment" id="ringDouble" cx="38" cy="38" r="32" stroke="var(--double)" />
             <circle class="ring-segment" id="ringOutside" cx="38" cy="38" r="32" stroke="#59d297" />
           </svg>
           <div class="ring-lbl">
-            <strong id="ringT">0/14</strong>pasti nel piano e fuori · prossimi 7 giorni
+            <strong id="ringT">0/14</strong>pasti previsti e fuori · prossimi 7 giorni
           </div>
           <div class="ring-legend" id="ringLegend" aria-live="polite"></div>
         </div>
@@ -2838,7 +2838,7 @@
       <div class="reps-backdrop" onclick="closeNewWeekModal()"></div>
       <div class="reps-box">
         <div class="reps-title" id="newWeekTitle">Inizia una nuova settimana</div>
-        <div class="backup-preview">Verranno rimossi i pasti pianificati, le assegnazioni al calendario, gli ingredienti ricorrenti inclusi e le spunte della spesa. Le impostazioni abituali del calendario, le ricette e gli ingredienti personali restano disponibili. Puoi prima scaricare un backup da ripristinare in seguito.</div>
+        <div class="backup-preview">Verranno azzerati i numeri di pasti, le ricette pianificate, le assegnazioni e le tipologie abituali del calendario, gli ingredienti ricorrenti inclusi e le spunte della spesa. Ricette e ingredienti personali restano disponibili. Scarica prima un backup se vuoi conservare anche la pianificazione e le impostazioni precedenti.</div>
         <div class="reps-btns">
           <button class="reps-btn confirm-d" type="button" onclick="downloadBackup()">⇩ Scarica backup</button>
           <button class="reps-btn confirm-s" type="button" onclick="startNewWeek()">↻ Inizia settimana</button>
@@ -3887,7 +3887,10 @@
       function startNewWeek() {
         cancelMealEdit();
         ST.meals = []; ST.calendarAssignments = {}; ST.shopChecks = {}; ST.includedStaples = {}; ST.hidePurchased = false;
-        saveState(); closeNewWeekModal(); renderStaples(); renderMobileStaples(); renderAll();
+        ST.sM = 0; ST.dM = 0;
+        ST.calendarTypes = Object.fromEntries(Array.from({length:7}, (_, day) => [[`${day}:lunch`, "lunch_home"], [`${day}:dinner`, "dinner_home"]]).flat());
+        document.getElementById("sM").value = 0; document.getElementById("dM").value = 0;
+        hints(); saveState(); closeNewWeekModal(); renderStaples(); renderMobileStaples(); renderAll();
         toast("✓ Nuova settimana pronta");
       }
       function renderAll() {
@@ -4107,8 +4110,7 @@
       function calendarAvailability(meal) { return Math.max(0, (meal.reps || 1) - calendarAssignmentsForMeal(meal.id)); }
       function renderCalendarSummary() {
         const now = new Date();
-        const counts = { single:0, double:0, outside:0, canteen:0 };
-        ST.meals.forEach((meal) => { if (meal.type === "single" || meal.type === "double") counts[meal.type] += meal.reps || 1; });
+        const counts = { single:ST.sM, double:ST.dM, outside:0, canteen:0 };
         for (let offset = 0; offset < 7; offset++) {
           const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
           ["lunch", "dinner"].forEach((slot) => {
@@ -4128,7 +4130,7 @@
           used += length;
         });
         document.getElementById("ringT").textContent = `${occupied}/14`;
-        const legend = `<span><i style="background:var(--single)"></i>👤 ${counts.single} / ${ST.sM} singoli nel piano</span><span><i style="background:var(--double)"></i>👥 ${counts.double} / ${ST.dM} coppia nel piano</span><span><i style="background:#59d297"></i>↗ ${counts.outside} fuori${counts.canteen ? ` (di cui ${counts.canteen} mensa)` : ""}</span><span>${occupied > 14 ? `⚠ ${occupied - 14} oltre le 14 fasce` : `◯ ${14 - occupied} fasce disponibili`}</span>`;
+        const legend = `<span><i style="background:var(--single)"></i>👤 ${counts.single} singoli previsti</span><span><i style="background:var(--double)"></i>👥 ${counts.double} coppia previsti</span><span><i style="background:#59d297"></i>↗ ${counts.outside} fuori${counts.canteen ? ` (di cui ${counts.canteen} mensa)` : ""}</span><span>${occupied > 14 ? `⚠ ${occupied - 14} oltre le 14 fasce` : `◯ ${14 - occupied} fasce disponibili`}</span>`;
         document.getElementById("ringLegend").innerHTML = legend;
         document.getElementById("mobileCalendarSummary").innerHTML = legend;
       }
