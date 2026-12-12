@@ -1474,6 +1474,16 @@
       .calendar-day-date { color:var(--muted); font-size:.67rem; margin-top:.12rem; }
       .calendar-cycle-start { display:inline-block; margin-top:.35rem; color:var(--accent); font:700 .55rem "JetBrains Mono",monospace; text-transform:uppercase; }
       .calendar-slots { padding:.42rem; display:grid; gap:.38rem; }
+      /* Share the header, lunch and dinner rows across the days in each grid row. */
+      @supports (grid-template-rows: subgrid) {
+        .calendar-day { display:grid; grid-row:span 3; grid-template-rows:subgrid; row-gap:0; }
+        .calendar-slots { display:contents; }
+        .calendar-slot { width:auto; margin:.42rem .42rem 0; }
+        .calendar-slot:last-child { margin-bottom:.42rem; }
+        body.mode-mobile .calendar-day { display:block; }
+        body.mode-mobile .calendar-slots { display:grid; }
+        body.mode-mobile .calendar-slot { width:100%; margin:0; }
+      }
       .calendar-slot { width:100%; min-height:84px; padding:.55rem; text-align:left; border:1px solid var(--border); border-radius:var(--r3); background:var(--surface2); color:var(--text); cursor:pointer; transition:transform var(--t),border-color var(--t),background var(--t); }
       .calendar-slot:hover { border-color:var(--border2); transform:translateY(-1px); }
       .calendar-slot.fixed { cursor:default; }
