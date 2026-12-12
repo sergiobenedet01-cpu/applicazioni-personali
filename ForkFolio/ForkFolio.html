@@ -1290,24 +1290,24 @@
 
       /* ─── STAPLES ─────────────────────────────────── */
       .staples-grid {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(240px, 1fr));
-        gap: 0.9rem;
-        align-items: start;
+        columns: 3 230px;
+        column-gap: .7rem;
       }
       .staples-group {
         display: grid;
-        gap: 0.65rem;
+        gap: 0.4rem;
         padding: 0.75rem 0.85rem;
-        background: var(--surface);
-        border: 1px solid var(--border);
+        background: color-mix(in srgb, var(--category-color) 7%, var(--surface));
+        border: 1px solid color-mix(in srgb, var(--category-color) 32%, var(--border));
         border-radius: var(--r3);
-        min-height: 10rem;
+        margin: 0 0 .7rem;
+        break-inside: avoid;
       }
       .staples-group-title {
-        color: var(--muted2);
-        font-size: 0.72rem;
-        letter-spacing: 0.14em;
+        color: var(--category-color);
+        font-weight: 700;
+        font-size: 0.76rem;
+        letter-spacing: 0.06em;
         text-transform: uppercase;
         border-bottom: 1px solid var(--border);
         padding-bottom: 0.35rem;
@@ -1321,7 +1321,7 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        padding: 0.5rem 0.72rem;
+        padding: 0.4rem 0.55rem;
         background: var(--surface2);
         border: 1px solid var(--border);
         border-radius: var(--r3);
@@ -1354,6 +1354,7 @@
       .staple-copy:hover {
         color: var(--accent);
       }
+      @media (hover:none) { .staple-copy { opacity:1; min-width:36px; min-height:40px; } .staple-include { min-height:40px; } }
       .staple-include { border:1px solid var(--border2); background:transparent; color:var(--muted2); font:700 .56rem "JetBrains Mono",monospace; padding:.18rem .34rem; border-radius:999px; cursor:pointer; white-space:nowrap; }
       .staple-include.active { color:#101014; background:var(--accent); border-color:var(--accent); }
       .staple-add { display:grid; grid-template-columns:minmax(150px,.7fr) minmax(190px,1fr) auto; gap:.5rem; margin-top:.8rem; }
@@ -1369,12 +1370,12 @@
 
       @media (max-width: 980px) {
         .staples-grid {
-          grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+          columns: 2 220px;
         }
       }
       @media (max-width: 680px) {
         .staples-grid {
-          grid-template-columns: 1fr;
+          columns: 1;
         }
       }
 
@@ -2201,10 +2202,11 @@
       }
       .mobile-staples { margin-top: 0.75rem; }
       .mobile-staple-group + .mobile-staple-group { margin-top: 0.65rem; }
-      .mobile-staple-title { color: var(--muted); font: 700 0.6rem "JetBrains Mono", monospace; letter-spacing: 0.08em; text-transform: uppercase; }
+      .mobile-staple-title { color: var(--category-color); font: 700 0.68rem "JetBrains Mono", monospace; letter-spacing: 0.04em; text-transform: uppercase; }
+      .mobile-staple-group { padding:.65rem; border:1px solid color-mix(in srgb,var(--category-color) 30%,var(--border)); border-radius:var(--r3); background:color-mix(in srgb,var(--category-color) 6%,var(--surface)); }
       .mobile-staple-items { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.4rem; }
       .mobile-staple {
-        min-height: 34px;
+        min-height: 40px;
         padding: 0.35rem 0.6rem;
         border: 1px solid var(--border);
         border-radius: 20px;
@@ -3207,7 +3209,7 @@
           .filter(([, items]) => items.length)
           .map(
             ([category, items]) =>
-              `<div class="mobile-staple-group"><div class="mobile-staple-title">${escHtml(category)}</div><div class="mobile-staple-items">${items
+              `<div class="mobile-staple-group" style="--category-color:${stapleCategoryStyle(category).color}"><div class="mobile-staple-title">${stapleCategoryStyle(category).icon} ${escHtml(category)}</div><div class="mobile-staple-items">${items
                 .map(
                   (item) =>
                     `<span class="mobile-staple-entry"><button type="button" class="mobile-staple" data-staple-include="${escHtml(item)}" aria-pressed="${ST.includedStaples[item] === true}" aria-label="${ST.includedStaples[item] ? "Escludi" : "Includi"} ${escHtml(item)} ${ST.includedStaples[item] ? "dalla" : "nella"} lista">${ST.includedStaples[item] ? "✓ " : "＋ "}${escHtml(item)}</button><button type="button" class="mobile-staple-copy" data-staple-copy="${escHtml(item)}" aria-label="Copia ${escHtml(item)}">📋</button></span>`,
@@ -4297,6 +4299,17 @@
         Object.entries(STAPLES).forEach(([category, items]) => { merged[category] = [...items, ...(ST.customStaples[category] || [])]; });
         return merged;
       }
+      function stapleCategoryStyle(category) {
+        const styles = {
+          "Casa": ["🏠", "#bba9fa"], "Bevande": ["🥤", "#80c7f5"], "Cura Personale": ["🧴", "#e5a5ce"],
+          "Prodotti in scatola": ["🥫", "#eda889"], "Salse": ["🥣", "#f4b77a"], "Spezie": ["🌿", "#d8bd79"],
+          "Carboidrati": ["🌾", "#e6c77e"], "Frigo e Latticini": ["🥛", "#a9c8f2"], "Colazione": ["☕", "#e9b69a"],
+          "Frutta & Verdura": ["🥦", "#8bd3a0"], "Panificio": ["🍞", "#dfb285"], "Aperitivo": ["🫒", "#b6d681"],
+          "Freezer": ["❄️", "#92cee0"], "Carni": ["🥩", "#ef9b9b"], "Altro": ["🛒", "#b7b9d1"],
+        };
+        const [icon, color] = styles[category] || ["🛒", "#b7b9d1"];
+        return { icon, color };
+      }
       function renderStaples() {
         const grid = document.getElementById("staplesGrid");
         grid.innerHTML = "";
@@ -4306,13 +4319,15 @@
         Object.entries(staples).filter(([, items]) => items.length).forEach(([category, items]) => {
           const group = document.createElement("div");
           group.className = "staples-group";
+          const categoryStyle = stapleCategoryStyle(category);
+          group.style.setProperty("--category-color", categoryStyle.color);
           const itemsHtml = items
             .map((item) => {
               const included = ST.includedStaples[item] === true;
               return `<div class="staple-item"><span class="staple-name">${escHtml(item)}</span><button class="staple-include${included ? " active" : ""}" type="button" data-staple-include="${escHtml(item)}" aria-pressed="${included}">${included ? "Incluso" : "Includi"}</button><button class="staple-copy" title="Copia nome e quantità">📋</button></div>`;
             })
             .join("");
-          group.innerHTML = `<div class="staples-group-title">${escHtml(category)}</div><div class="staples-group-items">${itemsHtml}</div>`;
+          group.innerHTML = `<div class="staples-group-title">${categoryStyle.icon} ${escHtml(category)}</div><div class="staples-group-items">${itemsHtml}</div>`;
           group.querySelectorAll(".staple-copy").forEach((button, index) => {
             const value = items[index];
             button.addEventListener("click", function () {
