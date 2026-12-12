@@ -1506,6 +1506,13 @@
       .calendar-slot.fixed-away.out-single .calendar-slot-title { color:#b7f4d0; }
       .calendar-slot.fixed-away.out-single .calendar-badge { color:#a5eac0; background:rgba(38,160,103,.2); }
       .calendar-slot.fixed-away.out-couple { border-color:var(--double); background:color-mix(in srgb,var(--double) 12%,var(--surface2)); }
+      /* Location and company are separate visual cues: yellow for outings,
+         rose for the partner's home, with a profile-colored couple badge. */
+      .calendar-slot.fixed-away.out-restaurant { border:1px solid #d6b34c; border-left:4px solid #e9c45d; background:rgba(195,153,41,.14); }
+      .calendar-slot.fixed-away.out-restaurant .calendar-slot-title { color:#f6dfa0; }
+      .calendar-slot.fixed-away.partner-home { border:1px solid #c780a3; border-left:4px solid #d998b7; background:rgba(181,104,144,.15); }
+      .calendar-slot.fixed-away.partner-home .calendar-slot-title { color:#f2c5da; }
+      .calendar-badge.badge-couple { color:var(--double); background:color-mix(in srgb,var(--double) 18%,var(--surface2)); }
       .calendar-slot.special { border-color:rgba(229,192,64,.42); background:rgba(229,192,64,.07); }
       .calendar-slot.light { border-color:rgba(90,200,130,.4); background:rgba(90,200,130,.07); }
       .calendar-slot.empty { border-style:dashed; color:var(--muted); }
@@ -2388,7 +2395,9 @@
             <circle class="ring-track" cx="38" cy="38" r="32" />
             <circle class="ring-segment" id="ringSingle" cx="38" cy="38" r="32" stroke="var(--single)" />
             <circle class="ring-segment" id="ringDouble" cx="38" cy="38" r="32" stroke="var(--double)" />
-            <circle class="ring-segment" id="ringOutside" cx="38" cy="38" r="32" stroke="#59d297" />
+            <circle class="ring-segment" id="ringRestaurant" cx="38" cy="38" r="32" stroke="#e9c45d" />
+            <circle class="ring-segment" id="ringCanteen" cx="38" cy="38" r="32" stroke="#f05a62" />
+            <circle class="ring-segment" id="ringPartner" cx="38" cy="38" r="32" stroke="#d998b7" />
           </svg>
           <div class="ring-lbl">
             <strong id="ringT">0/14</strong>pasti previsti e fuori · prossimi 7 giorni
@@ -4075,16 +4084,16 @@
       function calendarTypeFor(date, slot) { return CALENDAR_TYPES[ST.calendarTypes[calendarWeeklyKey(date, slot)]] || null; }
       function fixedCalendarRule(date, slot) {
         const custom = calendarTypeFor(date, slot);
-        if (custom) return custom.fixed ? { title:custom.label, meta:custom.meta || "Pasto fuori lista spesa", kind:custom.kind, people:custom.people, badges:custom.meta ? ["Coppia"] : ["Fuori casa"] } : null;
+        if (custom) return custom.fixed ? { title:custom.label, meta:custom.meta || "Pasto fuori lista spesa", kind:custom.kind, people:custom.people, category:custom.kind === "fixed-work" ? "canteen" : custom === CALENDAR_TYPES.dinner_francesca || custom === CALENDAR_TYPES.dinner_sergio ? "partner" : "restaurant", badges:custom.meta ? ["Coppia"] : custom.people === "double" ? ["Fuori casa", "Coppia"] : ["Fuori casa"] } : null;
         const day = date.getDay();
         if (activeProfile === "francesca") {
-          if (slot === "lunch" && day === 0) return { title: "Ristorante / fuori casa", meta: "Pasto condiviso · fuori lista spesa", kind: "fixed-away", people:"double", badges: ["Fuori casa"] };
-          if (slot === "dinner" && (day === 6 || day === 0)) return { title: "Cena da Sergio", meta: "Pasto gestito dal profilo Sergio", kind: "fixed-away", people:"double", badges: ["Da Sergio", "Coppia"] };
+          if (slot === "lunch" && day === 0) return { title: "Ristorante / fuori casa", meta: "Pasto condiviso · fuori lista spesa", kind: "fixed-away", category:"restaurant", people:"double", badges: ["Fuori casa", "Coppia"] };
+          if (slot === "dinner" && (day === 6 || day === 0)) return { title: "Cena da Sergio", meta: "Pasto gestito dal profilo Sergio", kind: "fixed-away", category:"partner", people:"double", badges: ["Da Sergio", "Coppia"] };
           return null;
         }
-        if (slot === "lunch" && day >= 1 && day <= 5) return { title: "Mensa lavoro", meta: "Pasto fisso · fuori lista spesa", kind: "fixed-work", badges: ["Fuori casa"] };
-        if (slot === "dinner" && day === 3) return { title: "Cena dalla mia ragazza", meta: "Pasto fisso · fuori lista spesa", kind: "fixed-away", people:"double", badges: ["Fuori casa", "Coppia"] };
-        if (slot === "lunch" && day === 0) return { title: "Ristorante / fuori casa", meta: "Pasto condiviso · nessuna spesa automatica", kind: "fixed-away", people:"double", badges: ["Fuori casa"] };
+        if (slot === "lunch" && day >= 1 && day <= 5) return { title: "Mensa lavoro", meta: "Pasto fisso · fuori lista spesa", kind: "fixed-work", category:"canteen", badges: ["Mensa"] };
+        if (slot === "dinner" && day === 3) return { title: "Cena dalla mia ragazza", meta: "Pasto fisso · fuori lista spesa", kind: "fixed-away", category:"partner", people:"double", badges: ["Da Francesca", "Coppia"] };
+        if (slot === "lunch" && day === 0) return { title: "Ristorante / fuori casa", meta: "Pasto condiviso · nessuna spesa automatica", kind: "fixed-away", category:"restaurant", people:"double", badges: ["Fuori casa", "Coppia"] };
         return null;
       }
       function calendarGuidance(date, slot) {
@@ -4110,19 +4119,19 @@
       function calendarAvailability(meal) { return Math.max(0, (meal.reps || 1) - calendarAssignmentsForMeal(meal.id)); }
       function renderCalendarSummary() {
         const now = new Date();
-        const counts = { single:ST.sM, double:ST.dM, outside:0, canteen:0 };
+        const counts = { single:ST.sM, double:ST.dM, restaurant:0, canteen:0, partner:0 };
         for (let offset = 0; offset < 7; offset++) {
           const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
           ["lunch", "dinner"].forEach((slot) => {
             const fixed = fixedCalendarRule(date, slot);
-            if (fixed) { counts.outside++; if (fixed.kind === "fixed-work") counts.canteen++; }
+            if (fixed) counts[fixed.category]++;
           });
         }
         const circumference = 2 * Math.PI * 32;
-        const occupied = counts.single + counts.double + counts.outside;
+        const occupied = counts.single + counts.double + counts.restaurant + counts.canteen + counts.partner;
         const scale = Math.max(14, occupied);
         let used = 0;
-        [["ringSingle", counts.single], ["ringDouble", counts.double], ["ringOutside", counts.outside]].forEach(([id, count]) => {
+        [["ringSingle", counts.single], ["ringDouble", counts.double], ["ringRestaurant", counts.restaurant], ["ringCanteen", counts.canteen], ["ringPartner", counts.partner]].forEach(([id, count]) => {
           const segment = document.getElementById(id);
           const length = circumference * count / scale;
           segment.setAttribute("stroke-dasharray", `${length} ${circumference - length}`);
@@ -4130,7 +4139,7 @@
           used += length;
         });
         document.getElementById("ringT").textContent = `${occupied}/14`;
-        const legend = `<span><i style="background:var(--single)"></i>👤 ${counts.single} singoli previsti</span><span><i style="background:var(--double)"></i>👥 ${counts.double} coppia previsti</span><span><i style="background:#59d297"></i>↗ ${counts.outside} fuori${counts.canteen ? ` (di cui ${counts.canteen} mensa)` : ""}</span><span>${occupied > 14 ? `⚠ ${occupied - 14} oltre le 14 fasce` : `◯ ${14 - occupied} fasce disponibili`}</span>`;
+        const legend = `<span><i style="background:var(--single)"></i>👤 ${counts.single} singoli previsti</span><span><i style="background:var(--double)"></i>👥 ${counts.double} coppia previsti</span><span><i style="background:#e9c45d"></i>🍽 ${counts.restaurant} al ristorante / fuori</span><span><i style="background:#f05a62"></i>🏢 ${counts.canteen} in mensa</span><span><i style="background:#d998b7"></i>🏠 ${counts.partner} a casa del partner</span><span>${occupied > 14 ? `⚠ ${occupied - 14} oltre le 14 fasce` : `◯ ${14 - occupied} fasce disponibili`}</span>`;
         document.getElementById("ringLegend").innerHTML = legend;
         document.getElementById("mobileCalendarSummary").innerHTML = legend;
       }
@@ -4142,7 +4151,7 @@
           : calendarGuidance(date, slot));
         const el = document.createElement("button");
         el.type = "button";
-        const extraClass = fixed?.kind === "fixed-work" ? " work-brembo" : fixed?.people === "single" ? " out-single" : fixed?.people === "double" ? " out-couple" : "";
+        const extraClass = fixed?.kind === "fixed-work" ? " work-brembo" : fixed?.category === "restaurant" ? " out-restaurant" : fixed?.category === "partner" ? " partner-home" : "";
         el.className = `calendar-slot ${info.kind || ""}${extraClass}${!fixed && !assigned && info.coupleStyle ? " couple-guidance" : ""}${assigned && !fixed ? ` meal-${assigned.type}` : ""}`;
         el.setAttribute("aria-label", `${slot === "lunch" ? "Pranzo" : "Cena"} ${CALENDAR_DAY_NAMES[date.getDay()]}: ${fixed ? `modifica ${fixed.title}` : assigned ? `modifica ${assigned.name}` : "assegna una ricetta"}`);
         el.addEventListener("click", () => openCalendarPicker(date, slot));
@@ -4150,7 +4159,7 @@
         if (assigned && !fixed) badges.push("Pianificato");
         const typeLabel = !fixed && assigned ? calendarGuidance(date, slot).title : "";
         const ingredients = assigned && !fixed ? Object.values(assigned.ing || {}).flat().join(", ") : "";
-        el.innerHTML = `<span class="calendar-slot-label">${slot === "lunch" ? "☀ Pranzo" : "☾ Cena"}${typeLabel && typeLabel !== "Nessun pasto assegnato" ? ` · ${escHtml(typeLabel)}` : ""}</span><span class="calendar-slot-title">${fixed?.people === "single" ? '<span aria-hidden="true">👤</span> ' : fixed?.people === "double" ? '<span aria-hidden="true">👥</span> ' : ""}${escHtml(info.title)}</span><span class="calendar-slot-meta">${fixed?.kind === "fixed-work" ? "Brembo · " : ""}${escHtml(info.meta)}</span>${ingredients ? `<span class="calendar-slot-ingredients">${escHtml(ingredients)}</span>` : ""}${badges.length ? `<span class="calendar-badges">${badges.map((badge) => `<span class="calendar-badge">${escHtml(badge)}</span>`).join("")}</span>` : ""}`;
+        el.innerHTML = `<span class="calendar-slot-label">${slot === "lunch" ? "☀ Pranzo" : "☾ Cena"}${typeLabel && typeLabel !== "Nessun pasto assegnato" ? ` · ${escHtml(typeLabel)}` : ""}</span><span class="calendar-slot-title">${fixed?.people === "single" ? '<span aria-hidden="true">👤</span> ' : fixed?.people === "double" ? '<span aria-hidden="true">👥</span> ' : ""}${escHtml(info.title)}</span><span class="calendar-slot-meta">${fixed?.kind === "fixed-work" ? "Brembo · " : ""}${escHtml(info.meta)}</span>${ingredients ? `<span class="calendar-slot-ingredients">${escHtml(ingredients)}</span>` : ""}${badges.length ? `<span class="calendar-badges">${badges.map((badge) => `<span class="calendar-badge${badge === "Coppia" ? " badge-couple" : ""}">${escHtml(badge)}</span>`).join("")}</span>` : ""}`;
         return el;
       }
       function renderCalendar() {
