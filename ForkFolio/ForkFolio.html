@@ -51,6 +51,7 @@
         padding: 0;
       }
       html {
+        font-size: 110%;
         scroll-behavior: smooth;
       }
       body {
@@ -58,7 +59,7 @@
         background: var(--bg);
         color: var(--text);
         min-height: 100vh;
-        font-size: 14px;
+        font-size: 15.4px;
         line-height: 1.75;
         overflow-x: hidden;
         letter-spacing: 0.01em;
@@ -526,8 +527,15 @@
       @media (min-width:1200px) {
         .setup-grid { grid-template-columns:repeat(2,minmax(0,1fr)) minmax(210px,.85fr); max-width:none; }
       }
-      .setup-overview { display:flex; flex-direction:column; justify-content:center; gap:.7rem; }
-      .setup-overview-title { color:var(--muted2); font:700 .7rem "Syne",sans-serif; text-transform:uppercase; letter-spacing:.06em; text-align:center; }
+      .setup-overview { display:flex; flex-direction:column; justify-content:center; gap:.8rem; }
+      .setup-overview-title { color:var(--text); font:700 .8rem "Syne",sans-serif; text-align:center; }
+      .setup-overview .ring-wrap { gap:.7rem; }
+      .setup-overview .ring-lbl { font-size:.72rem; line-height:1.35; }
+      .setup-overview .ring-lbl strong { font-size:1.65rem; line-height:1.1; }
+      .setup-overview .ring-legend { width:100%; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.4rem .65rem; font-size:.68rem; }
+      .setup-overview .ring-legend span { min-width:0; white-space:normal; text-align:left; }
+      .setup-overview .ring-legend .overview-extra { grid-column:1/-1; text-align:center; color:var(--muted2); border-top:1px solid var(--border); padding-top:.45rem; }
+      .setup-overview .ring-legend .overview-extra strong { color:var(--text); }
       body.mode-mobile .setup-overview { padding:1rem; }
       .setup-card {
         background: var(--surface);
@@ -1789,18 +1797,23 @@
         opacity: 0;
         animation: float linear infinite;
       }
-      .ambient::after { content:""; position:absolute; inset:0; pointer-events:none; opacity:var(--pointer-opacity,0); background:radial-gradient(300px circle at var(--pointer-x,50%) var(--pointer-y,50%), color-mix(in srgb,var(--accent) 10%,transparent),transparent 72%); transition:opacity .25s ease; }
-      @media (prefers-reduced-motion:reduce) { .particle { animation:none; } .ambient::after { display:none; } }
+      .ambient::before, .ambient::after { content:""; position:absolute; width:clamp(240px,35vw,540px); aspect-ratio:1; border-radius:50%; pointer-events:none; background:radial-gradient(circle,color-mix(in srgb,var(--accent) 10%,transparent),transparent 68%); animation:ambient-drift 28s ease-in-out infinite alternate; }
+      .ambient::before { top:3%; left:5%; }
+      .ambient::after { right:3%; bottom:0; animation-duration:34s; animation-direction:alternate-reverse; }
+      @keyframes ambient-drift { from { transform:translate3d(-4%,-4%,0); } to { transform:translate3d(12%,10%,0); } }
+      .particle.food { width:var(--food-size,14px); height:var(--food-size,14px); background:none; color:var(--accent); }
+      .particle.food svg { display:block; width:100%; height:100%; }
+      @media (prefers-reduced-motion:reduce) { .particle { animation:none; } .ambient::before,.ambient::after { animation:none; } }
       @keyframes float {
         0% {
           opacity: 0;
           transform: translateY(100vh) translateX(0);
         }
         10% {
-          opacity: 0.42;
+          opacity: var(--particle-opacity,.42);
         }
         90% {
-          opacity: 0.2;
+          opacity: var(--particle-opacity,.2);
         }
         100% {
           opacity: 0;
@@ -1856,8 +1869,8 @@
         opacity: 1;
         pointer-events: auto;
         background:
-          radial-gradient(circle at 18% 18%, rgba(91, 141, 250, 0.15), transparent 32%),
-          radial-gradient(circle at 82% 82%, rgba(229, 192, 64, 0.12), transparent 30%),
+          radial-gradient(circle at 18% 18%, color-mix(in srgb,var(--accent) 15%,transparent), transparent 32%),
+          radial-gradient(circle at 82% 82%, color-mix(in srgb,var(--accent2) 10%,transparent), transparent 30%),
           var(--bg);
         transition: opacity 0.18s ease, visibility 0.18s ease;
       }
@@ -1909,7 +1922,7 @@
         padding: 1.1rem;
         text-align: left;
         color: var(--text);
-        background: rgba(24, 24, 29, 0.9);
+        background: var(--surface);
         border: 1px solid var(--border2);
         border-radius: 16px;
         cursor: pointer;
@@ -1923,9 +1936,10 @@
         outline: none;
       }
       .mode-card.is-suggested {
-        border-color: rgba(229, 192, 64, 0.6);
-        box-shadow: 0 0 0 1px rgba(229, 192, 64, 0.08);
+        border-color: var(--accent);
+        box-shadow: 0 0 0 1px color-mix(in srgb,var(--accent) 16%,transparent);
       }
+      .mode-card:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
       .mode-card-icon { display: block; font-size: 1.8rem; margin-bottom: 0.65rem; }
       .mode-card-title {
         display: block;
@@ -1970,7 +1984,7 @@
       .mobile-bottom-nav { display: none; }
 
       body.mode-mobile {
-        font-size: 15px;
+        font-size: 16.5px;
         -webkit-tap-highlight-color: transparent;
       }
       body.mode-mobile header {
@@ -2570,7 +2584,7 @@
             <div class="setup-card setup-overview" aria-label="Riepilogo calendario">
               <div class="setup-overview-title">La settimana a colpo d’occhio</div>
               <div class="ring-wrap">
-                <svg class="ring-svg" width="104" height="104" viewBox="0 0 76 76" role="img" aria-label="Fasce del calendario organizzate nei prossimi sette giorni">
+                <svg class="ring-svg" width="132" height="132" viewBox="0 0 76 76" role="img" aria-label="Fasce del calendario organizzate nei prossimi sette giorni">
                   <circle class="ring-track" cx="38" cy="38" r="32" />
                   <circle class="ring-segment" id="setupRingHome" cx="38" cy="38" r="32" stroke="#81b4ff" />
                   <circle class="ring-segment" id="setupRingRestaurant" cx="38" cy="38" r="32" stroke="#e9c45d" />
@@ -3274,32 +3288,24 @@
       /* ─── PARTICLES ───────────────────────────────── */
       function buildParticles() {
         const wrap = document.getElementById("particles");
-        for (let i = 0; i < 24; i++) {
+        const icons = [
+          '<circle cx="12" cy="12" r="8"/><path d="M8 12h8M12 8v8"/>',
+          '<path d="M5 10c0-3 3-5 7-5s7 2 7 5c0 5-3 9-7 9s-7-4-7-9Z"/><path d="M12 5c0-2 1-3 3-3"/>',
+          '<path d="M4 13c1 4 4 7 8 7s7-3 8-7H4Zm2-3c1-3 3-5 6-5s5 2 6 5"/>',
+          '<path d="M5 19 18 5M7 6c2 2 2 4 0 6M4 9l4 4M16 16l3 3"/>'
+        ];
+        for (let i = 0; i < 36; i++) {
           const p = document.createElement("div");
-          p.className = "particle";
+          const food = i % 4 === 0;
+          p.className = food ? "particle food" : "particle";
+          if (food) p.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[(i / 4) % icons.length]}</svg>`;
           const x = Math.random() * 100;
           const dur = 18 + Math.random() * 22;
           const delay = Math.random() * 20;
           const dx = (Math.random() - 0.5) * 120;
-          p.style.cssText = `left:${x}%;animation-duration:${dur}s;animation-delay:-${delay}s;--dx:${dx}px;opacity:0;`;
+          p.style.cssText = `left:${x}%;animation-duration:${dur}s;animation-delay:-${delay}s;--dx:${dx}px;--particle-opacity:${food ? ".2" : ".4"};--food-size:${12 + (i % 3) * 2}px;opacity:0;`;
           wrap.appendChild(p);
         }
-      }
-
-      if (window.matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)").matches) {
-        const ambient = document.querySelector(".ambient");
-        let pendingPointer = null, pointerFrame = 0;
-        document.addEventListener("pointermove", (event) => {
-          pendingPointer = [event.clientX, event.clientY];
-          if (pointerFrame) return;
-          pointerFrame = requestAnimationFrame(() => {
-            ambient.style.setProperty("--pointer-x", `${pendingPointer[0]}px`);
-            ambient.style.setProperty("--pointer-y", `${pendingPointer[1]}px`);
-            ambient.style.setProperty("--pointer-opacity", "1");
-            pointerFrame = 0;
-          });
-        }, { passive:true });
-        document.addEventListener("pointerout", (event) => { if (!event.relatedTarget) ambient.style.setProperty("--pointer-opacity", "0"); });
       }
 
       /* ─── SCROLL SECTIONS FADE ────────────────────── */
@@ -4201,7 +4207,7 @@
         const unassigned = ST.meals.reduce((sum, meal) => sum + calendarAvailability(meal), 0);
         const legend = `<span><i style="background:#81b4ff"></i>🏠 ${counts.home} a casa</span><span><i style="background:#f05a62"></i>🏢 ${counts.canteen} mensa</span><span><i style="background:#e9c45d"></i>🍽 ${counts.restaurant} fuori</span><span><i style="background:#d998b7"></i>🌸 ${counts.partner} dal partner</span><span>◯ ${14 - occupied} da organizzare</span><span class="ring-people">👤 ${counts.single} singoli · 👥 ${counts.double} di coppia${counts.unknown ? ` · ${counts.unknown} senza indicazione` : ""}</span>${unassigned ? `<span class="ring-unassigned">${unassigned} ${unassigned === 1 ? "pasto pianificato da assegnare" : "pasti pianificati da assegnare"}</span>` : ""}`;
         document.getElementById("ringLegend").innerHTML = legend;
-        document.getElementById("setupRingLegend").innerHTML = legend;
+        document.getElementById("setupRingLegend").innerHTML = `<span><i style="background:#81b4ff"></i><strong>${counts.home}</strong> a casa</span><span><i style="background:#f05a62"></i><strong>${counts.canteen}</strong> mensa</span><span><i style="background:#e9c45d"></i><strong>${counts.restaurant}</strong> fuori</span><span><i style="background:#d998b7"></i><strong>${counts.partner}</strong> dal partner</span><span class="overview-extra"><strong>${14 - occupied}</strong> da organizzare · 👤 ${counts.single} singoli · 👥 ${counts.double} coppia${unassigned ? `<br>${unassigned} ${unassigned === 1 ? "pasto da assegnare" : "pasti da assegnare"}` : ""}</span>`;
         document.getElementById("mobileCalendarSummary").innerHTML = legend;
         const status = document.getElementById("calendarStatus");
         const remaining = 14 - occupied;
