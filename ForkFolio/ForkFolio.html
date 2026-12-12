@@ -2847,7 +2847,7 @@
       <div class="reps-backdrop" onclick="closeNewWeekModal()"></div>
       <div class="reps-box">
         <div class="reps-title" id="newWeekTitle">Inizia una nuova settimana</div>
-        <div class="backup-preview">Verranno azzerati i numeri di pasti, le ricette pianificate, le assegnazioni e le tipologie abituali del calendario, gli ingredienti ricorrenti inclusi e le spunte della spesa. Ricette e ingredienti personali restano disponibili. Scarica prima un backup se vuoi conservare anche la pianificazione e le impostazioni precedenti.</div>
+        <div class="backup-preview">Verranno azzerati i numeri di pasti, le ricette pianificate, le assegnazioni, gli ingredienti ricorrenti inclusi e le spunte della spesa. Il calendario tornerà alla settimana tipo del profilo, sostituendo le eventuali tipologie personalizzate. Ricette e ingredienti personali restano disponibili. Scarica prima un backup se vuoi conservare la pianificazione precedente.</div>
         <div class="reps-btns">
           <button class="reps-btn confirm-d" type="button" onclick="downloadBackup()">⇩ Scarica backup</button>
           <button class="reps-btn confirm-s" type="button" onclick="startNewWeek()">↻ Inizia settimana</button>
@@ -3897,7 +3897,7 @@
         cancelMealEdit();
         ST.meals = []; ST.calendarAssignments = {}; ST.shopChecks = {}; ST.includedStaples = {}; ST.hidePurchased = false;
         ST.sM = 0; ST.dM = 0;
-        ST.calendarTypes = Object.fromEntries(Array.from({length:7}, (_, day) => [[`${day}:lunch`, "lunch_home"], [`${day}:dinner`, "dinner_home"]]).flat());
+        ST.calendarTypes = {}; // Restore this profile’s built-in weekly routine.
         document.getElementById("sM").value = 0; document.getElementById("dM").value = 0;
         hints(); saveState(); closeNewWeekModal(); renderStaples(); renderMobileStaples(); renderAll();
         toast("✓ Nuova settimana pronta");
@@ -4101,7 +4101,7 @@
         if (custom) return { title:custom.label, meta:custom.vegetarian ? "Preferenza vegetariana · assegna una ricetta" : custom.quick ? "Priorità alle ricette veloci" : "Assegna una ricetta dal piano", kind:custom.kind || "empty", coupleStyle: custom === CALENDAR_TYPES.dinner_special && date.getDay() === 6, badges:custom.vegetarian ? ["Vegetariana"] : custom.quick ? ["Veloce"] : [] };
         const day = date.getDay();
         if (activeProfile === "francesca" && day === 3 && slot === "dinner") return { title: "Cena di coppia con Sergio", meta: "Scegli una ricetta di coppia", kind: "special", coupleStyle:true, badges: ["Coppia"], coupleOnly: true };
-        if (day === 6 && slot === "lunch") return { title: "Pranzo a casa", meta: "Assegna una ricetta dal piano", kind: "empty", badges: ["Inizio ciclo"] };
+        if (day === 6 && slot === "lunch") return activeProfile === "sergio" ? { title: "Pranzo veloce a casa", meta: "Priorità alle ricette veloci · assegna una ricetta", kind: "special", badges: ["Veloce", "Inizio ciclo"] } : { title: "Pranzo a casa", meta: "Assegna una ricetta dal piano", kind: "empty", badges: ["Inizio ciclo"] };
         if (day === 6 && slot === "dinner") return { title: "Cena speciale a casa", meta: "Cena di coppia · scegli una ricetta per l'occasione", kind: "special", coupleStyle:true, badges: ["Coppia", "A casa"] };
         if (day === 0 && slot === "dinner") return { title: "Cena leggera vegetariana", meta: "Priorità: ricette leggere e vegetariane", kind: "light", badges: ["Leggera", "Vegetariana"] };
         return { title: "Nessun pasto assegnato", meta: "Assegna una ricetta già nel piano", kind: "empty", badges: [] };
