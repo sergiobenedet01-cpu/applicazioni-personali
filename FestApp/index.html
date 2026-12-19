@@ -5,59 +5,58 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="dark">
   <meta name="description" content="Pianifica Food, bevande, menu e acquisti per il tuo evento.">
+  <meta name="festapp-google-maps-key" content="">
   <title>FestApp — Party Planner</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='.9em' font-size='56'%3E🔥%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/app.css?v=20261211">
 </head>
 <body>
-  <main class="app">
+  <div id="startupStatus" role="status" aria-live="polite">Caricamento degli eventi salvati…</div>
+  <main class="app" inert aria-busy="true">
     <header class="topbar">
       <div class="brand">
         <div class="brand-mark">🔥</div>
         <div><strong>FestApp</strong><small>Party planner, con criterio</small></div>
       </div>
-      <nav class="nav-tabs" aria-label="Sezioni del planner">
-        <button class="nav-tab active" type="button" data-view="event">Evento</button>
-        <button class="nav-tab" type="button" data-view="plan">Piano</button>
-        <button class="nav-tab" type="button" data-view="food">Food</button>
-        <button class="nav-tab" type="button" data-view="catalog">Catalogo</button>
-        <button class="nav-tab" type="button" data-view="drinks">Bar</button>
-        <button class="nav-tab" type="button" data-view="shopping">Spesa</button>
-      </nav>
       <div class="actions">
         <button class="btn" type="button" id="exportBtn">↓ Lista Word</button>
         <button class="btn" type="button" id="printBtn">🖨 Stampa</button>
         <button class="btn danger" type="button" id="resetAllBtn">Reset evento</button>
       </div>
     </header>
+    <nav class="journey" aria-label="Tappe della pianificazione: la posizione non indica il completamento"><div class="journey-heading"><span>TAPPE · POSIZIONE</span><span id="journeyStatus">1 / 5 · Evento</span><span>✦ La festa</span></div><div class="nav-tabs"><button class="nav-tab active" type="button" data-view="event"><span>1</span>Evento</button><button class="nav-tab" type="button" data-view="food"><span>2</span>Food</button><button class="nav-tab" type="button" data-view="drinks"><span>3</span>Bar</button><button class="nav-tab" type="button" data-view="shopping"><span>4</span>Spesa</button><button class="nav-tab" type="button" data-view="plan"><span>5</span>Piano</button></div></nav>
 
     <div class="page" id="event">
       <section class="hero">
-        <span class="eyebrow">Pianificazione modulare</span>
+        <span class="eyebrow">Il tuo party planner</span>
         <h1 id="heroTitle">Una bella serata inizia qui.</h1>
         <p>Organizza ospiti, menu, bevande e spesa in un unico posto.</p>
-        <p>Per iniziare: aggiungi gli invitati qui sotto, scegli Food e Bar, poi controlla la lista Spesa. Le quantità sono stime modificabili, non indicazioni nutrizionali o di consumo.</p>
-        <p>I dati restano nel browser di questo dispositivo. Esporta un backup JSON prima di cambiare dispositivo o cancellare i dati del browser.</p>
+        <div class="hero-actions"><button class="btn warm" type="button" id="startGuide">Inizia il percorso guidato →</button><button class="btn" type="button" data-guide="shopping">Vai alla spesa</button></div>
       </section>
-      <section class="overview" aria-label="Riepilogo evento">
+      <details class="event-dashboard"><summary>Riepilogo e libreria eventi</summary><section class="overview" aria-label="Riepilogo evento">
         <div class="metric"><span>Invitati</span><b id="ovGuests">—</b></div>
         <div class="metric"><span>Spesa stimata</span><b id="ovCost">—</b></div>
         <div class="metric"><span>Bevande stimate</span><b id="ovDrinks">—</b></div>
         <div class="metric"><span>Da comprare</span><b id="ovBottles">—</b></div>
       </section>
-      <section class="panel section" aria-label="Guida rapida"><h2>Organizza la tua festa</h2><p>1. Aggiungi gli invitati qui sotto. 2. Scegli menu e bevande. 3. Controlla il piano e porta la lista con te.</p><div class="actions"><button class="btn" type="button" data-guide="food">Scegli il menu</button><button class="btn" type="button" data-guide="drinks">Prepara il bar</button><button class="btn" type="button" data-guide="plan">Cosa manca?</button><button class="btn" type="button" data-guide="shopping">Vai alla spesa</button></div><p class="hint">Le quantità dipendono dai profili degli ospiti inclusi, dal menu e dalle modifiche manuali. Controllale sempre prima di acquistare.</p></section>
-      <section class="panel section" aria-label="Prossimi passi"><h2>Da fare adesso</h2><div id="homeNext"></div></section>
-      <section class="panel section" aria-label="Percorso di pianificazione"><h2>Organizza passo dopo passo</h2><p>Parti dal tipo di festa e arriva alla lista della spesa. Puoi tornare indietro: le scelte restano salvate nell’evento corrente.</p><button class="btn warm" type="button" id="startGuide">Inizia il percorso guidato</button></section>
+      <section class="panel event-switcher" aria-label="I tuoi eventi"><div><span class="eyebrow">I tuoi eventi</span><h2>Una festa alla volta, tutti i tuoi piani insieme.</h2><p>Ogni evento conserva invitati, menu, spesa e preparativi.</p></div><div class="event-switcher-controls"><label for="eventSelect">Evento aperto</label><select id="eventSelect"></select><button class="btn warm" id="newEventBtn" type="button">＋ Nuovo evento</button><button class="btn" type="button" data-guide="plan">Apri libreria</button></div></section>
+      <section class="panel section next-panel" aria-label="Prossimi passi"><div class="next-heading"><div><span class="eyebrow">Il tuo prossimo passo</span><h2>La festa prende forma</h2><p>Le cose più utili da controllare, aggiornate sul tuo evento.</p></div><button class="btn" type="button" data-guide="plan">Apri il piano completo →</button></div><div id="homeNext" aria-live="polite"></div></section></details>
 
-      <section class="section event-brief-section">
-        <div class="section-head"><div><div class="section-title"><i>📌</i>Scheda evento</div><p>Il contesto resta locale e accompagna stampa, budget e libreria eventi.</p></div></div>
+      <nav class="event-sections" aria-label="Sezioni dell'evento">
+        <button class="btn active" type="button" data-event-section="details" aria-pressed="true">📌 Evento e tipologia</button>
+        <button class="btn" type="button" data-event-section="guests" aria-pressed="false">👥 Invitati</button>
+        <button class="btn" type="button" data-event-section="profiles" aria-pressed="false">⚙️ Profili</button>
+      </nav>
+      <section class="section event-brief-section" data-event-panel="details">
+        <div class="section-head"><div><div class="section-title" role="heading" aria-level="2"><i aria-hidden="true">📌</i>Scheda evento</div><p>Il contesto resta locale e accompagna stampa, budget e libreria eventi.</p></div></div>
         <article class="panel"><div class="event-brief" id="eventBrief"></div></article>
+        <div class="panel event-type-panel"><label for="eventType"><b>Tipo di evento</b><select id="eventType"></select></label><p id="eventTypeDescription" class="hint"></p><div class="food-plan-summary" id="foodPlanSummary" aria-live="polite"></div></div><div id="eventTypeCards" class="event-type-cards" aria-label="Scegli il tipo di evento"></div>
       </section>
 
-      <section class="section" id="guests">
+      <section class="section" id="guests" data-event-panel="guests" hidden>
         <div class="section-head">
           <div>
-            <div class="section-title"><i>👥</i>Invitati</div>
+            <div class="section-title" role="heading" aria-level="2"><i aria-hidden="true">👥</i>Invitati</div>
             <p>Ogni persona ha un profilo Food e uno Bevande; quantità e budget partono da qui.</p>
           </div>
         </div>
@@ -87,8 +86,8 @@
         </div>
       </section>
 
-      <section class="section">
-        <details class="panel profile-settings" open>
+      <section class="section" data-event-panel="profiles" hidden>
+        <details class="panel profile-settings">
           <summary><span><span class="section-title compact"><i>⚙️</i>Profili configurabili</span><small>Modifica quantità, composizione e categorie escluse.</small></span><span class="summary-chevron">⌄</span></summary>
           <p class="hint">Le modifiche restano su questo dispositivo e aggiornano subito riepiloghi, menu e bevande.</p>
           <div id="profileEditor"></div>
@@ -97,31 +96,34 @@
     </div>
 
     <section class="section page" id="plan" hidden>
-      <div class="page-kicker">Event control</div>
-      <div class="section-head"><div><div class="section-title"><i>✨</i>Piano evento</div><p>Controlli rapidi, avanzi e una libreria locale di eventi e template.</p></div></div>
+      <div class="page-kicker">La tua festa</div>
+      <div class="section-head"><div><div class="section-title" role="heading" aria-level="2"><i aria-hidden="true">✨</i>Piano evento</div><p>Controlli, preparativi e libreria dei tuoi eventi.</p></div></div>
       <div class="plan-grid">
         <article class="panel"><div class="subhead"><span>Controllo di completezza</span><span class="hint" id="planCheckMeta"></span></div><div id="planChecks" class="check-list"></div></article>
         <article class="panel"><div class="subhead"><span>Budget</span><span class="hint">Stima modificabile</span></div><div id="budgetSummary" class="budget-summary"></div></article>
       </div>
-      <article class="panel section"><h2>Preparativi</h2><p class="hint">Una traccia da adattare al tuo evento; spunta ciò che hai completato.</p><div id="preparationList"></div></article>
-      <article class="panel leftovers-panel">
+      <article class="panel section day-brief"><div class="section-head"><div><span class="eyebrow">Il giorno della festa</span><h2>Il tuo riepilogo operativo</h2><p>Le informazioni essenziali, tutte nello stesso posto.</p></div><button class="btn" type="button" id="copyEventSummary">Copia riepilogo</button></div><div id="dayBrief"></div></article>
+      <article class="panel section"><h2>Preparativi</h2><p class="hint">La tua scaletta, da adattare all’evento.</p><div id="preparationProgress"></div><div id="preparationList"></div></article>
+      <article class="panel leftovers-panel" hidden>
         <div class="subhead"><span>♻️ Piano avanzi e sprechi</span><span class="hint">Promemoria locali: verifica sempre sicurezza e conservazione.</span></div>
         <p class="hint">Indica un’azione soltanto per ciò che vuoi pianificare dopo l’evento; l’app non suggerisce tempi di conservazione.</p>
         <div id="leftoversList" class="leftovers-list"></div>
       </article>
       <article class="panel library-panel">
-        <div class="subhead"><span>🗂 Libreria locale</span><div class="inline"><button class="btn" id="duplicateEventBtn" type="button">＋ Duplica evento</button><button class="btn" id="saveTemplateBtn" type="button">☆ Salva come template</button></div></div>
+        <div class="subhead"><span>🗂 Libreria locale</span><div class="inline"><button class="btn warm" id="newEventLibraryBtn" type="button">＋ Nuovo evento</button><button class="btn" id="duplicateEventBtn" type="button">＋ Duplica evento</button><button class="btn" id="saveTemplateBtn" type="button">☆ Salva come template</button></div></div>
         <p class="hint">Ogni evento resta in IndexedDB su questo dispositivo. I template eliminano spunte di spesa e piano avanzi.</p>
+        <label class="library-search">Cerca nella libreria<input id="librarySearch" type="search" placeholder="Nome, tipo, luogo o data"></label>
+        <label class="library-search">Mostra<select id="libraryKind"><option value="all">Eventi e template</option><option value="event">Solo eventi</option><option value="template">Solo template</option></select></label>
         <div id="eventLibrary" class="event-library"></div>
       </article>
     </section>
 
     <section class="section page" id="food" hidden>
-      <div class="page-kicker">Food operations</div>
+      <div class="page-kicker">Il tuo menu</div>
       <div class="section-head">
         <div>
-          <div class="section-title"><i>🍽️</i>Food</div>
-          <p>Scegli il tipo di evento, componi un menu modulare e conserva la tua lista base.</p>
+          <div class="section-title" role="heading" aria-level="2"><i aria-hidden="true">🍽️</i>Food</div>
+          <p>Componi il menu e controlla le quantità per i tuoi ospiti.</p>
         </div>
         <div class="actions">
           <button class="btn" type="button" id="selectAllBtn">✓ Tutto acquistato</button>
@@ -131,15 +133,15 @@
         </div>
       </div>
 
-      <div class="panel event-type-panel">
-        <label for="eventType"><b>Tipo di evento</b><select id="eventType"></select></label>
-        <p id="eventTypeDescription" class="hint"></p>
-        <div class="food-plan-summary" id="foodPlanSummary" aria-live="polite"></div>
-      </div>
-      <div id="eventTypeCards" class="event-type-cards" aria-label="Scegli il tipo di evento"></div>
-      <div class="panel section"><h2>Un menu da cui partire</h2><p class="hint">Aggiunge una proposta per il tipo di festa scelto, senza rimuovere le ricette già presenti. Controlla la lista base per evitare doppioni.</p><button class="btn" type="button" id="addSuggestedMenu">Aggiungi menu suggerito</button></div>
+      <article class="panel menu-overview"><div class="subhead"><span>Il tuo menu</span><button class="btn" type="button" data-guide="catalog">Esplora tutte le ricette →</button></div><div id="menuOverview"></div></article>
+      <div id="foodAllergenNotice" aria-live="polite"></div>
+      <div class="panel section"><h2>Un menu da cui partire</h2><p class="hint">Scegli una proposta per vedere cosa contiene. Si aggiunge alle tue scelte e resta modificabile.</p><div id="suggestedMenus"></div></div>
       <div class="menu-categories" id="foodCategoryControls"></div>
       <div id="foodRecipeAccordions"></div>
+      <details class="panel section" id="customRecipePanel"><summary>＋ Crea una ricetta personale</summary><form id="customRecipeForm"><input type="hidden" id="customRecipeId"><div class="fields"><label class="field">Nome<input id="customRecipeTitle" maxlength="100" required></label><label class="field">Categoria<select id="customRecipeCategory"></select></label><label class="field full">Ingredienti per persona<textarea id="customRecipeIngredients" rows="5" required placeholder="Pomodori; 0.15; kg; 4; Contorni"></textarea><small class="hint">Una riga per ingrediente: nome; quantità; unità; prezzo per unità; categoria spesa. Massimo 30 ingredienti; nome fino a 100 caratteri, unità 30 e categoria 60. Prezzi e quantità sono indicativi.</small></label></div><div class="actions"><button class="btn warm" type="submit">Salva ricetta</button><button class="btn" type="button" id="customRecipeCancel">Annulla modifica</button></div><p class="hint">La ricetta resta nell’evento e nei suoi backup. Verifica gli allergeni degli ingredienti.</p></form></details>
+      <section class="panel section" id="foodAmounts"><div class="section-head"><div><h2>Regola dosi e prezzi Food</h2><p>Quantità complessive per gli ospiti pianificati. Puoi correggere le stime prima di passare al Bar.</p><p class="hint">I prezzi iniziali sono indicativi, in euro e senza rilevazione di mercato aggiornata: verifica e modifica quelli che userai.</p></div></div><div id="foodAmountsList"></div></section>
+
+      <details class="panel section" id="legacyShopping"><summary>Lista base aggiuntiva e prodotti personalizzati</summary><p class="hint">La lista base contiene prodotti preimpostati per una grigliata. Attivala solo se vuoi aggiungerli alle ricette selezionate.</p><label><input id="includeBaseProducts" type="checkbox"> Includi la lista base nella spesa</label>
 
       <div class="panel toolbar">
         <label class="filter" for="productCategory">Lista base<select id="productCategory"></select></label>
@@ -160,73 +162,88 @@
           </table>
         </div>
       </article>
+      </details>
     </section>
 
     <section class="section page" id="shopping" hidden>
-      <div class="page-kicker">Shopping run</div>
-      <div class="section-head"><div><div class="section-title"><i>🛒</i>Spesa sul campo</div><p>Solo ciò che manca, ordinato per categoria e pensato per il telefono.</p></div><div class="actions"><button class="btn" type="button" id="fieldCheckAllBtn">✓ Segna tutto</button><button class="btn" type="button" id="fieldPrintBtn">🖨 Stampa</button></div></div>
+      <div class="page-kicker">Tutto per la festa</div>
+      <div class="section-head"><div><div class="section-title" role="heading" aria-level="2"><i aria-hidden="true">🛒</i>Spesa sul campo</div><p>Solo ciò che manca, ordinato per categoria e pensato per il telefono.</p></div><div class="actions"><button class="btn" type="button" id="fieldCheckAllBtn">✓ Segna tutto</button><button class="btn" type="button" id="fieldPrintBtn">🖨 Stampa</button></div></div>
       <div class="panel field-summary" id="fieldShoppingSummary"></div>
-      <p><button class="btn" type="button" id="copyShoppingBtn">Copia lista da condividere</button></p>
+      <div class="shopping-progress" id="fieldProgress" aria-live="polite"></div>
+      <p class="actions"><button class="btn" type="button" id="copyShoppingBtn">Copia lista da condividere</button><button class="btn" type="button" id="exportShoppingCsv">↓ Esporta CSV</button></p>
+      <label class="library-search">Cerca tra le voci da comprare<input id="fieldShoppingSearch" type="search" placeholder="Prodotto o categoria"></label>
+      <p class="hint" id="fieldShoppingMatches" role="status"></p>
       <div id="fieldShoppingList" class="field-shopping-list"></div>
+      <details class="panel completed-shopping"><summary>Acquistati <span id="fieldCompletedCount"></span></summary><p class="hint">Deseleziona una voce per riportarla nella lista.</p><div id="fieldCompletedList" class="field-shopping-list"></div></details>
     </section>
 
     <section class="section page" id="catalog" hidden>
-      <div class="page-kicker">Food catalogue</div>
+      <div class="page-kicker">Ricette da esplorare</div>
       <div class="section-head">
         <div>
-          <div class="section-title"><i>📚</i>Tutte le ricette</div>
+          <div class="section-title" role="heading" aria-level="2"><i aria-hidden="true">📚</i>Tutte le ricette</div>
           <p>Esplora proposte per tutti i tipi di evento; la selezione entra nel menu attivo.</p>
         </div>
       </div>
       <div class="panel toolbar">
         <label class="filter" for="catalogCategory">Categoria<select id="catalogCategory"></select></label>
         <label class="search" for="catalogSearch">Cerca ricetta<input id="catalogSearch" type="search" placeholder="es. focaccia, pesce, vegano…"></label>
-        <span class="hint" id="catalogVisible"></span>
+        <label class="filter" for="catalogDiet">Preferenze<select id="catalogDiet"><option value="all">Tutte</option><option value="vegetarian">Vegetariano</option><option value="vegan">Vegano</option></select></label>
+        <label class="filter" for="catalogScope">Evento<select id="catalogScope"><option value="all">Tutte le ricette</option><option value="compatible">Adatte all’evento</option><option value="selected">Nel mio menu</option></select></label>
+        <span class="hint" id="catalogVisible" role="status"></span>
       </div>
       <div class="recipe-grid" id="catalogGrid"></div>
     </section>
 
     <section class="section page" id="drinks" hidden>
-      <div class="page-kicker">Bar operations</div>
+      <div class="page-kicker">Il tuo bar</div>
       <div class="section-head">
         <div>
-          <div class="section-title"><i>🍹</i>Bevande</div>
-          <p>Il totale deriva dai profili; qui decidi soltanto come distribuirlo.</p>
+          <div class="section-title" role="heading" aria-level="2"><i aria-hidden="true">🍹</i>Bevande</div>
+          <p>Scegli bevande e cocktail, regola le quantità e controlla cosa acquistare.</p>
         </div>
       </div>
-      <article class="panel mix-panel">
-        <div class="subhead"><span>Mix bevande</span><span class="hint" id="mixTotal">—</span></div>
-        <p class="hint">Modificare una quota ribilancia le altre. Il mix fa sempre 100% e non cambia il totale stimato.</p>
+      <nav class="bar-shortcuts" aria-label="Sezioni del Bar"><button class="btn active" type="button" data-bar-section="mix" aria-pressed="true">1 · Bevande e dosi</button><button class="btn" type="button" data-bar-section="cocktails" aria-pressed="false">2 · Cocktail</button><button class="btn" type="button" data-bar-section="ingredients" aria-pressed="false">3 · Ingredienti</button></nav>
+      <div data-bar-panel="mix"><article class="panel mix-panel bar-section" id="barMix">
+        <div class="subhead"><span>Ripartizione bevande alcoliche</span><span class="hint" id="mixTotal">—</span></div>
+        <p class="hint">Le quote alcoliche fanno insieme 100%. Acqua e analcolici sono una scorta aggiuntiva.</p>
         <div id="drinkMix"></div>
         <div class="inline"><button class="btn" type="button" id="suggestedMixBtn">↺ Usa il suggerimento dei profili</button><span class="hint" id="mixSuggestion"></span></div>
-      </article>
-      <div class="panel toolbar">
+      </article><div class="step-actions"><button class="btn" type="button" data-bar-go="shopping">Vai alla spesa →</button><button class="btn warm" type="button" data-bar-go="cocktails">Continua: cocktail →</button></div></div>
+      <div data-bar-panel="cocktails" hidden>
+      <div class="panel toolbar bar-section" id="barCocktails">
         <label class="search" for="drinkSearch">Cerca cocktail<input id="drinkSearch" type="search" placeholder="es. spritz, gin…"></label>
         <label class="filter" for="drinkCategory">Categoria<select id="drinkCategory"></select></label>
-        <span class="hint" id="drinkSelected"></span>
+        <span class="hint" id="drinkSelected" role="status"></span>
       </div>
       <div class="drink-grid" id="drinkGrid"></div>
-      <div class="panel" style="margin-top:14px">
+      <details class="panel" id="customDrinkPanel"><summary>🍹 Crea o modifica un cocktail personale</summary><form id="customDrinkForm"><p class="hint">Inserisci gli ingredienti per un cocktail, uno per riga: nome; quantità in ml. Le quantità sono indicative. I cocktail personali contribuiscono alla quota alcolica; per una bevanda analcolica usa la categoria Analcolici.</p><label>Cocktail personale<select id="customDrinkEdit"><option value="">Nuovo cocktail</option></select></label><label>Nome<input id="customDrinkName" required maxlength="100" placeholder="Il mio cocktail"></label><label>Ingredienti<textarea id="customDrinkIngredients" required rows="4" placeholder="Gin; 50&#10;Acqua tonica; 150"></textarea></label><button class="btn" type="submit">Salva e aggiungi al Bar</button></form></details>
+      <div class="panel bar-section" id="barCocktailMix" style="margin-top:14px">
         <div class="subhead"><span>Ripartizione cocktail</span><span class="hint" id="mixerMeta"></span></div>
         <div class="mixer" id="mixerList"></div>
       </div>
-      <div class="drink-results">
+      <div class="step-actions"><button class="btn" type="button" data-bar-go="mix">← Bevande e dosi</button><button class="btn warm" type="button" data-bar-go="ingredients">Continua: ingredienti →</button></div></div>
+      <div class="drink-results" data-bar-panel="ingredients" hidden>
         <article class="panel">
           <div class="subhead">Distribuzione bevande</div>
           <div class="bars" id="drinkBars"></div>
           <div class="subhead" style="margin-top:18px">Profili partecipanti</div>
           <div class="bars" id="profileBars"></div>
         </article>
-        <article class="panel">
+        <article class="panel bar-section" id="barIngredients">
           <div class="subhead">Ingredienti cocktail e bottiglie</div>
           <p class="hint">Modifica la capacità della bottiglia: il calcolo aggiorna subito il risultato.</p>
           <div id="ingredientList"></div>
           <div class="bottle-grid" id="bottleGrid" style="margin-top:12px"></div>
         </article>
+        <div class="step-actions" style="grid-column: 1 / -1">
+          <button class="btn" type="button" data-bar-go="cocktails">← Cocktail</button>
+          <button class="btn warm" type="button" data-bar-go="shopping">Continua alla spesa →</button>
+        </div>
       </div>
     </section>
 
-    <p class="footer">Salvataggio automatico locale · nessun account, server o installazione richiesta.</p>
+    <p class="footer">Per conservare una copia fuori dal browser, scarica l’evento o la libreria in formato JSON.</p>
   </main>
 
   <div class="dialog" id="productDialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle">
@@ -247,13 +264,13 @@
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="js/formatters.js?v=5"></script>
-  <script src="data/defaults.js?v=5"></script>
-  <script src="data/food-drinks.js?v=5"></script>
-  <script src="js/storage.js?v=5"></script>
-  <script src="js/state.js?v=5"></script>
-  <script src="js/calculations.js?v=5"></script>
-  <script src="js/render/ui.js?v=5"></script>
-  <script src="js/app.js?v=5"></script>
+  <script src="js/formatters.js?v=20261211"></script>
+  <script src="data/defaults.js?v=20261211"></script>
+  <script src="data/food-drinks.js?v=20261211"></script>
+  <script src="js/storage.js?v=20261211"></script>
+  <script src="js/state.js?v=20261211"></script>
+  <script src="js/calculations.js?v=20261211"></script>
+  <script src="js/render/ui.js?v=20261211"></script>
+  <script src="js/app.js?v=20261211"></script>
 </body>
 </html>

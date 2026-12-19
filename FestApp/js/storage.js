@@ -5,8 +5,23 @@ const ACTIVE_EVENT = 'active-event';
 const ACTIVE_EVENT_META = 'active-event-id';
 let dbPromise;
 let saveTimer;
+let saveInFlight = Promise.resolve();
+let saveRevision = 0;
 let lastSavedAt = 0;
 let eventLibrary = [];
+let eventTransition = false;
+
+function setEventTransition(active) {
+  eventTransition = active;
+  const status = document.getElementById?.('saveState');
+  if (status && active) { status.dataset.state = 'saving'; status.textContent = 'Operazione in corso…'; }
+  else if (status?.textContent === 'Operazione in corso…') { status.dataset.state = 'saved'; status.textContent = 'Operazione terminata'; }
+  document.querySelectorAll?.('.page').forEach(page => {
+    page.inert = active;
+    if (active) page.setAttribute('aria-busy', 'true');
+    else page.removeAttribute('aria-busy');
+  });
+}
 
 function normaliseDistribution(source, ids, fallback = {}) {
   const values = {};
@@ -45,6 +60,16 @@ function validIds(values, allowed) {
   return (Array.isArray(values) ? values : []).filter(value => allowed.includes(value) && !seen.has(value) && seen.add(value));
 }
 
+function validCalendarDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const timestamp = Date.parse(value + 'T00:00:00Z');
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
+}
+
+function normalizeGuestGroupName(value) {
+  return String(value || '').normalize('NFC').trim().replace(/\s+/g, ' ').slice(0, 60);
+}
+
 function normaliseFoodProfile(id, raw) {
   const fallback = DEFAULT_FOOD_PROFILES[id];
   return {
@@ -74,9 +99,12 @@ function normaliseDrinkProfile(id, raw, legacyTotal) {
 function suggestedMixFromRecords(participants, drinkProfiles) {
   const weighted = Object.fromEntries(DRINK_MIX_IDS.map(id => [id, 0]));
   for (const person of participants) {
+    if (person.drinkProfile === 'none' || person.drinkProfile === 'alcoholFree') continue;
     const profile = drinkProfiles[person.drinkProfile] || drinkProfiles.moderate;
     const total = num(profile?.total, 0, 20);
-    for (const category of DRINK_MIX_IDS) weighted[category] += total * num(profile?.categoryMix?.[category]);
+    const alcoholIds = DRINK_MIX_IDS.filter(id => id !== 'nonAlcoholic');
+    const mix = normaliseDistribution(profile?.categoryMix, alcoholIds, DEFAULT_DRINK_PROFILES.moderate.categoryMix);
+    for (const category of alcoholIds) weighted[category] += total * mix[category];
   }
   return normaliseDistribution(weighted, DRINK_MIX_IDS, DEFAULT_DRINK_PROFILES.moderate.categoryMix);
 }
@@ -87,6 +115,7 @@ function normaliseProduct(product) {
     id: String(product.id || cryptoId()),
     category: String(product.category || 'Varie').slice(0, 60),
     name: String(product.name).slice(0, 100),
+    custom: product.custom === true || product.note === 'Prodotto personalizzato',
     base: num(product.base),
     perPerson: product.perPerson == null ? null : num(product.perPerson),
     unit: String(product.unit || 'unità').slice(0, 30),
@@ -100,17 +129,18 @@ function normaliseProduct(product) {
   };
 }
 
-function normaliseRecipeOverrides(raw) {
+function normaliseRecipeOverrides(raw, customRecipes = []) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const allowed = new Set();
-  FOOD_RECIPES.forEach(recipe => {
+  [...FOOD_RECIPES, ...customRecipes].forEach(recipe => {
     recipe.ingredients.forEach((_, index) => allowed.add(recipeIngredientKey(recipe.id, index)));
   });
   const overrides = {};
   for (const [key, value] of Object.entries(raw)) {
     if (!allowed.has(key) || !value || typeof value !== 'object' || Array.isArray(value)) continue;
-    const quantity = typeof value.quantity === 'string' && !value.quantity.trim() ? NaN : Number(value.quantity);
-    const price = typeof value.price === 'string' && !value.price.trim() ? NaN : Number(value.price);
+    const parseValue = input => (typeof input === 'number' || (typeof input === 'string' && input.trim())) ? Number(input) : NaN;
+    const quantity = parseValue(value.quantity);
+    const price = parseValue(value.price);
     const safe = {};
     if (Number.isFinite(quantity) && quantity >= 0 && quantity <= 1000000) safe.quantity = decimal(quantity, 4);
     if (Number.isFinite(price) && price >= 0 && price <= 1000000) safe.price = decimal(price, 2);
@@ -128,8 +158,12 @@ function normaliseState(raw) {
       ...base.event,
       id: String(eventInput.id || ACTIVE_EVENT).slice(0, 100),
       title: String(eventInput.title || '').slice(0, 100),
-      date: /^\d{4}-\d{2}-\d{2}$/.test(String(eventInput.date || '')) ? String(eventInput.date) : '',
+      date: validCalendarDate(eventInput.date) ? eventInput.date : '',
       location: String(eventInput.location || '').slice(0, 120),
+      country: ['IT','FR','DE','ES','PT','NL','BE','AT','IE','GB','CH','US','OTHER'].includes(eventInput.country) ? eventInput.country : 'IT',
+      displayCurrency: ['EUR','GBP','CHF','USD'].includes(eventInput.displayCurrency) ? eventInput.displayCurrency : 'EUR',
+      exchangeRates: Object.fromEntries(['GBP','CHF','USD'].flatMap(code => { const item = eventInput.exchangeRates?.[code]; const rate = Number(item?.rate); return Number.isFinite(rate) && rate > 0 && rate <= 100000 ? [[code, {rate, asOf: validCalendarDate(item.asOf) ? item.asOf : ''}]] : []; })),
+      mapQuery: String(eventInput.mapQuery || '').slice(0, 240),
       notes: String(eventInput.notes || '').slice(0, 1000),
       budget: decimal(num(eventInput.budget, 0, 1000000), 2),
       actualCost: eventInput.actualCost == null ? null : decimal(num(eventInput.actualCost, 0, 1000000), 2),
@@ -137,9 +171,13 @@ function normaliseState(raw) {
       isTemplate: Boolean(eventInput.isTemplate),
       createdAt: String(eventInput.createdAt || base.event.createdAt).slice(0, 40)
     };
-    base.preparation = raw.preparation && typeof raw.preparation === 'object' && !Array.isArray(raw.preparation) ? Object.fromEntries(Object.entries(raw.preparation).filter(([key, value]) => /^task-[0-5]$/.test(key) && typeof value === 'boolean')) : {};
+    base.preparation = raw.preparation && typeof raw.preparation === 'object' && !Array.isArray(raw.preparation) ? Object.fromEntries(Object.entries(raw.preparation).filter(([key, value]) => (/^task-[0-5]$/.test(key) || Object.entries(EVENT_PREPARATION).some(([type, tasks]) => tasks.some((_, index) => key === 'type-' + type + '-' + index))) && typeof value === 'boolean')) : {};
+    base.preparationDates = raw.preparationDates && typeof raw.preparationDates === 'object' && !Array.isArray(raw.preparationDates) ? Object.fromEntries(Object.entries(raw.preparationDates).filter(([key, value]) => ['days','eve','day','after'].includes(key) && typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value)) : {};
     base.customPreparation = Array.isArray(raw.customPreparation) ? raw.customPreparation.slice(0, 100).filter(item => item && typeof item === 'object').map(item => ({ text: String(item.text || '').slice(0, 160), phase: ['days', 'eve', 'day', 'after'].includes(item.phase) ? item.phase : 'day', done: Boolean(item.done) })).filter(item => item.text.trim()) : [];
     base.participantMode = raw.participantMode === 'separate' ? 'separate' : 'single';
+    const groupsByName = new Map();
+    [...(Array.isArray(raw.groups) ? raw.groups : []), ...raw.participants.map(person => person.group)].map(normalizeGuestGroupName).filter(Boolean).forEach(name => { const key = name.toLocaleLowerCase(); if (!groupsByName.has(key)) groupsByName.set(key, name); });
+    base.groups = [...groupsByName.values()];
     base.foodProfiles = Object.fromEntries(Object.keys(DEFAULT_FOOD_PROFILES).map(id => [id, normaliseFoodProfile(id, raw.foodProfiles?.[id])]));
     base.drinkProfiles = Object.fromEntries(Object.keys(DEFAULT_DRINK_PROFILES).map(id => [id, normaliseDrinkProfile(id, raw.drinkProfiles?.[id], legacyDrinkTotal(raw, id))]));
     base.participants = raw.participants.map((person, index) => {
@@ -150,13 +188,16 @@ function normaliseState(raw) {
         grillProfile: DEFAULT_FOOD_PROFILES[person.grillProfile] ? person.grillProfile : 'normal',
         drinkProfile: legacyDrink,
         rsvp: ['invited', 'confirmed', 'maybe', 'declined'].includes(person.rsvp) ? person.rsvp : 'confirmed',
-        group: String(person.group || '').slice(0, 60),
+        group: groupsByName.get(normalizeGuestGroupName(person.group).toLocaleLowerCase()) || '',
+        allergens: Array.isArray(person.allergens) ? person.allergens.filter(item => ALLERGENS.includes(item)) : [],
         lastGrillProfile: DEFAULT_FOOD_PROFILES[person.lastGrillProfile] ? person.lastGrillProfile : undefined,
         lastDrinkProfile: DEFAULT_DRINK_PROFILES[person.lastDrinkProfile] ? person.lastDrinkProfile : undefined
       };
     });
     base.products = raw.products.map(normaliseProduct).filter(Boolean);
-    base.selected = validIds(raw.selected ?? raw.selectedDrinks, DRINKS.map(drink => drink.id));
+    base.includeBaseProducts = typeof raw.includeBaseProducts === 'boolean' ? raw.includeBaseProducts : true;
+    base.customDrinks = (Array.isArray(raw.customDrinks) ? raw.customDrinks : []).slice(0, 100).filter(drink => drink && /^custom-drink-[a-zA-Z0-9-]+$/.test(String(drink.id)) && String(drink.name || '').trim() && Array.isArray(drink.ingredients)).map(drink => ({ id: drink.id, name: String(drink.name).trim().slice(0, 100), category: 'Cocktail personali', emoji: '🍹', difficulty: 1, alcoholLevel: 0, ice: true, garnish: '', ingredients: drink.ingredients.slice(0, 30).filter(item => item && String(item.name || '').trim() && Number(item.ml) > 0 && Number(item.ml) <= 5000).map(item => ({ name: String(item.name).trim().slice(0, 100), ml: Number(item.ml) })) })).filter(drink => drink.ingredients.length);
+    base.selected = validIds(raw.selected ?? raw.selectedDrinks, [...DRINKS, ...base.customDrinks].map(drink => drink.id));
     const legacyCocktailWeights = raw.cocktailShares ?? raw.perPerson ?? raw.drinkPerPerson ?? raw.drinkPct;
     base.cocktailShares = normaliseDistribution(legacyCocktailWeights, base.selected, equalDistribution(base.selected));
     base.perPerson = {};
@@ -166,23 +207,46 @@ function normaliseState(raw) {
       if (size >= 50 && size <= 10000) base.bottleSizes[name] = size;
     }
     const foodInput = raw.food && typeof raw.food === 'object' ? raw.food : {};
+    base.customRecipes = (Array.isArray(raw.customRecipes) ? raw.customRecipes : []).slice(0, 100).filter(recipe => recipe && /^custom-[a-zA-Z0-9-]+$/.test(String(recipe.id)) && !FOOD_RECIPE_BY_ID[recipe.id] && FOOD_CATEGORY_BY_ID[recipe.category] && String(recipe.title || '').trim() && Array.isArray(recipe.ingredients)).map(recipe => ({ id: recipe.id, title: String(recipe.title).slice(0, 100), category: recipe.category, eventTypes: Object.keys(EVENT_TYPE_BY_ID), tags: [], portionWeight: 1, note: 'Ricetta personale: controlla ingredienti e allergeni.', ingredients: recipe.ingredients.slice(0, 30).filter(item => item && String(item.name || '').trim() && num(item.amount) > 0).map(item => ({ name: String(item.name).trim().slice(0, 100), amount: num(item.amount, 0, 1000), unit: String(item.unit || 'unità').slice(0, 30), price: num(item.price, 0, 100000), shoppingCategory: String(item.shoppingCategory || 'Varie').slice(0, 60) })) })).filter(recipe => recipe.ingredients.length);
     const eventType = EVENT_TYPE_BY_ID[foodInput.eventType ?? raw.eventType] ? (foodInput.eventType ?? raw.eventType) : 'barbecue';
     const eventDefaults = eventMenuDefaults(eventType);
     base.food = {
       eventType,
       activeCategoryIds: validIds(foodInput.activeCategoryIds ?? foodInput.selectedCategoryIds, FOOD_CATEGORIES.map(category => category.id)),
-      selectedRecipeIds: validIds(foodInput.selectedRecipeIds ?? raw.selectedRecipeIds, FOOD_RECIPES.map(recipe => recipe.id)),
+      selectedRecipeIds: validIds(foodInput.selectedRecipeIds ?? raw.selectedRecipeIds, [...FOOD_RECIPES, ...base.customRecipes].map(recipe => recipe.id)),
       collapsedCategoryIds: validIds(foodInput.collapsedCategoryIds, FOOD_CATEGORIES.map(category => category.id)),
       catalogCategory: FOOD_CATEGORY_BY_ID[foodInput.catalogCategory] ? foodInput.catalogCategory : 'all',
       catalogSearch: String(foodInput.catalogSearch ?? '').slice(0, 80)
     };
-    if (!base.food.activeCategoryIds.length) base.food.activeCategoryIds = eventDefaults.activeCategoryIds;
+    if (!Array.isArray(foodInput.activeCategoryIds) && !Array.isArray(foodInput.selectedCategoryIds)) base.food.activeCategoryIds = eventDefaults.activeCategoryIds;
     const hasNewMix = raw.drinkMix && typeof raw.drinkMix === 'object';
     const legacyCocktailOnly = !hasNewMix && base.selected.length > 0;
     base.drinkMix = normaliseDistribution(hasNewMix ? raw.drinkMix : (legacyCocktailOnly ? { cocktail: 100 } : null), DRINK_MIX_IDS, suggestedMixFromRecords(base.participants, base.drinkProfiles));
     base.drinkMixManual = Boolean(raw.drinkMixManual || legacyCocktailOnly);
+    const rawNonAlcoholic = raw.nonAlcoholicPerPerson;
+    const validNonAlcoholic = typeof rawNonAlcoholic === 'number' || (typeof rawNonAlcoholic === 'string' && rawNonAlcoholic.trim() !== '');
+    base.nonAlcoholicPerPerson = validNonAlcoholic && Number.isFinite(Number(rawNonAlcoholic)) ? decimal(num(rawNonAlcoholic, 0, 20), 1) : 2;
     base.recipeAcquired = Object.fromEntries(base.food.selectedRecipeIds.map(id => [id, Boolean(raw.recipeAcquired?.[id])]));
-    base.recipeOverrides = normaliseRecipeOverrides(raw.recipeOverrides);
+    base.barAcquired = raw.barAcquired && typeof raw.barAcquired === 'object' && !Array.isArray(raw.barAcquired) ? Object.fromEntries(Object.entries(raw.barAcquired).filter(([, value]) => typeof value === 'boolean')) : {};
+    base.shoppingAcquired = raw.shoppingAcquired && typeof raw.shoppingAcquired === 'object' && !Array.isArray(raw.shoppingAcquired) ? Object.fromEntries(Object.entries(raw.shoppingAcquired).filter(([, value]) => typeof value === 'boolean')) : {};
+    base.barPrices = raw.barPrices && typeof raw.barPrices === 'object' && !Array.isArray(raw.barPrices) ? Object.fromEntries(Object.entries(raw.barPrices).map(([key, value]) => [key, decimal(num(value, 0, 1000000), 2)])) : {};
+    base.barQuantities = raw.barQuantities && typeof raw.barQuantities === 'object' && !Array.isArray(raw.barQuantities) ? Object.fromEntries(Object.entries(raw.barQuantities).filter(([key, value]) => ((key.startsWith('category:') && Object.hasOwn(BAR_SERVINGS, key.slice(9))) || (key.startsWith('ingredient:') && key.length > 11 && key.length <= 111) || /^extra:[a-zA-Z0-9-]+$/.test(key)) && typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100000)) : {};
+    base.barSelections = Object.fromEntries(Object.keys(BAR_SERVINGS).map(id => [id, raw.barSelections?.[id] === true]));
+    base.barProductNames = Object.fromEntries(Object.keys(BAR_SERVINGS).map(id => [id, String(raw.barProductNames?.[id] || '').trim().slice(0, 100)]));
+    const extraShares = {}; const extraIds = new Set();
+    base.barExtras = (Array.isArray(raw.barExtras) ? raw.barExtras : []).slice(0, 100).filter(item => { if (!item || !/^[a-zA-Z0-9-]{1,100}$/.test(String(item.id)) || !Object.hasOwn(BAR_SERVINGS, item.category) || !String(item.name || '').trim() || extraIds.has(item.id)) return false; extraIds.add(item.id); return true; }).map(item => { const id = String(item.id); const available = 100 - (extraShares[item.category] || 0); const share = whole(item.share, 0, available); extraShares[item.category] = (extraShares[item.category] || 0) + share; return { id, category: item.category, name: String(item.name).trim().slice(0, 100), share, serving: whole(item.serving || BAR_SERVINGS[item.category].serving, 10, 5000), package: whole(item.package || BAR_SERVINGS[item.category].package, 50, 10000) }; });
+    base.barFormats = Object.fromEntries(Object.entries(BAR_SERVINGS).map(([id, defaults]) => {
+      let serving = whole(raw.barFormats?.[id]?.serving ?? defaults.serving, 10, 5000);
+      let packSize = whole(raw.barFormats?.[id]?.package ?? defaults.package, 50, 10000);
+      // Schema 5 usava 20 cl / 1 l come predefinito per gli altri alcolici.
+      // Aggiorna solo quella coppia legacy esatta; formati personalizzati restano invariati.
+      if (id === 'other' && Number(raw.schema || 0) < 6 && serving === 200 && packSize === 1000) {
+        serving = defaults.serving;
+        packSize = defaults.package;
+      }
+      return [id, { serving, package: packSize }];
+    }));
+    base.recipeOverrides = normaliseRecipeOverrides(raw.recipeOverrides, base.customRecipes);
     base.leftovers = {};
     if (raw.leftovers && typeof raw.leftovers === 'object' && !Array.isArray(raw.leftovers)) {
       for (const [key, value] of Object.entries(raw.leftovers)) {
@@ -212,8 +276,11 @@ function openDatabase() {
   if (!('indexedDB' in window)) return Promise.reject(new Error('IndexedDB non disponibile'));
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve, reject) => {
+    let finished = false;
+    const timer = setTimeout(() => { if (!finished) { finished = true; reject(new Error('Apertura database scaduta')); } }, 8000);
     const request = indexedDB.open(DB_NAME, DB_VERSION);
     request.onupgradeneeded = event => {
+      if (finished) { event.target.transaction.abort(); return; }
       const database = event.target.result;
       if (event.oldVersion < 1) {
         database.createObjectStore('events', { keyPath: 'id' });
@@ -221,9 +288,21 @@ function openDatabase() {
       }
       if (event.oldVersion < 2 && !database.objectStoreNames.contains('meta')) database.createObjectStore('meta', { keyPath: 'key' });
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error || new Error('Apertura database non riuscita'));
-  });
+    request.onsuccess = () => {
+      if (finished) { request.result.close(); return; }
+      finished = true;
+      clearTimeout(timer);
+      const database = request.result;
+      database.onversionchange = () => {
+        database.close();
+        dbPromise = null;
+        updateSaveStatus('Archivio aggiornato in un’altra scheda: riprova il salvataggio', 'error');
+      };
+      resolve(database);
+    };
+    request.onerror = () => { if (!finished) { finished = true; clearTimeout(timer); reject(request.error || new Error('Apertura database non riuscita')); } };
+    request.onblocked = () => { if (!finished) { finished = true; clearTimeout(timer); reject(new Error('Database bloccato da un’altra scheda')); } };
+  }).catch(error => { dbPromise = null; throw error; });
   return dbPromise;
 }
 
@@ -243,6 +322,18 @@ function dbWrite(store, value) {
     transaction.onerror = () => reject(transaction.error);
     transaction.onabort = () => reject(transaction.error || new Error('Salvataggio annullato'));
   }));
+}
+
+async function writeActiveRecord(record) {
+  const database = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(['events', 'meta'], 'readwrite');
+    transaction.objectStore('events').put(record);
+    transaction.objectStore('meta').put({ key: ACTIVE_EVENT_META, value: record.id });
+    transaction.oncomplete = resolve;
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error || new Error('Salvataggio annullato'));
+  });
 }
 
 function dbReadAll(store) {
@@ -270,29 +361,39 @@ function updateSaveStatus(message = 'Salvato localmente', mode = 'saved') {
   element.textContent = message;
 }
 
+function saveBrowserSnapshot(record) {
+  const metadata = { id: record.id, updatedAt: record.updatedAt };
+  // Stato e metadati devono essere scritti insieme: un errore fra due scritture
+  // separate potrebbe associare una data vecchia alla copia più recente.
+  localStorage.setItem(KEY, JSON.stringify({ ...record.state, __snapshotMeta: metadata }));
+  try { localStorage.setItem(KEY + '-snapshot-meta', JSON.stringify(metadata)); } catch (_) {}
+}
+
 function queueSave() {
+  const revision = ++saveRevision;
   const pendingRecord = { id: state.event.id || ACTIVE_EVENT, schema: EVENT_SCHEMA, updatedAt: new Date().toISOString(), state: stateSnapshot() };
   updateEventLibraryRecord(pendingRecord);
   let browserSaved = false;
   try {
-    localStorage.setItem(KEY, JSON.stringify(state));
+    saveBrowserSnapshot(pendingRecord);
     browserSaved = true;
-  } catch (_) {
-    updateSaveStatus('Backup browser non disponibile', 'error');
-  }
+  } catch (_) {}
   clearTimeout(saveTimer);
   updateSaveStatus('Salvataggio…', 'saving');
-  saveTimer = setTimeout(async () => {
+  saveTimer = setTimeout(() => {
+    saveInFlight = saveInFlight.then(async () => {
     try {
-      const record = { id: state.event.id || ACTIVE_EVENT, schema: EVENT_SCHEMA, updatedAt: new Date().toISOString(), state: stateSnapshot() };
+      const record = pendingRecord;
+      // Un salvataggio ritardato può riguardare l'evento appena lasciato.
+      // Solo le transizioni cambiano l'evento attivo: qui aggiorniamo il suo record.
       await dbWrite('events', record);
-      await dbWrite('meta', { key: ACTIVE_EVENT_META, value: record.id });
-      updateEventLibraryRecord(record);
+      if (revision === saveRevision) updateEventLibraryRecord(record);
       lastSavedAt = Date.now();
-      updateSaveStatus('Salvato ' + new Date(lastSavedAt).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }));
+      if (revision === saveRevision) updateSaveStatus(browserSaved ? 'Salvato ' + new Date(lastSavedAt).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : 'Salvato nell’archivio · copia di recupero non disponibile', browserSaved ? 'saved' : 'error');
     } catch (_) {
-      updateSaveStatus(browserSaved ? 'Salvato solo nella copia locale del browser' : 'Salvataggio non riuscito: esporta un backup JSON', 'error');
+      if (revision === saveRevision) updateSaveStatus(browserSaved ? 'Salvato solo nella copia locale del browser' : 'Salvataggio non riuscito: esporta un backup JSON', 'error');
     }
+    });
   }, 180);
 }
 
@@ -320,7 +421,11 @@ async function readLatestBackup() {
 }
 
 function eventSummary(candidate) {
-  return candidate.participants.length + ' invitati · ' + candidate.products.length + ' prodotti · ' + candidate.food.selectedRecipeIds.length + ' ricette · ' + candidate.selected.length + ' cocktail';
+  const event = candidate.event;
+  const type = EVENT_TYPE_BY_ID[candidate.food.eventType]?.label;
+  const identity = [event.title || 'Evento senza nome', type, event.date, event.location || event.mapQuery].filter(Boolean).join(' · ');
+  const counts = candidate.participants.length + ' invitati · ' + candidate.products.length + ' prodotti · ' + candidate.food.selectedRecipeIds.length + ' ricette · ' + candidate.selected.length + ' cocktail';
+  return identity + '\n' + counts;
 }
 
 function downloadFile(name, content, type) {
@@ -334,10 +439,73 @@ function downloadFile(name, content, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function eventExportName(label, extension, date = state.event.date) {
+  const title = state.event.title.normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-|-$/g, '');
+  return ['festapp', title, date, label].filter(Boolean).join('-') + '.' + extension;
+}
+
 function exportJson() {
   const payload = { app: 'FestApp', schema: EVENT_SCHEMA, exportedAt: new Date().toISOString(), state: stateSnapshot() };
-  downloadFile('festapp-backup-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify(payload, null, 2), 'application/json');
+  downloadFile(eventExportName('backup', 'json', payload.exportedAt.slice(0, 10)), JSON.stringify(payload, null, 2), 'application/json');
   toast('↓ Backup JSON esportato');
+}
+
+const LIBRARY_BACKUP_LIMIT = 1000;
+
+async function exportLibrary() {
+  try {
+    await persistCurrentEventNow();
+    const records = await dbReadAll('events');
+    if (records.length > LIBRARY_BACKUP_LIMIT) {
+      toast('La libreria supera il limite di ' + LIBRARY_BACKUP_LIMIT + ' eventi per backup. Puoi esportare singoli eventi.');
+      return;
+    }
+    const invalidCount = records.filter(record => !normaliseState(record?.state)).length;
+    if (invalidCount) {
+      toast('⚠️ Libreria non esportata: ' + invalidCount + ' eventi non leggibili. Esporta gli eventi accessibili singolarmente.');
+      return;
+    }
+    const payload = { app: 'FestApp', kind: 'library', schema: EVENT_SCHEMA, exportedAt: new Date().toISOString(), events: records.map(record => record.state) };
+    downloadFile('festapp-libreria-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify(payload, null, 2), 'application/json');
+    toast('↓ Libreria esportata: ' + records.length + ' eventi');
+  } catch (_) { toast('⚠️ Esportazione libreria non riuscita'); }
+}
+
+async function importLibrary(parsed) {
+  if (!Array.isArray(parsed.events) || !parsed.events.length) throw new Error('Libreria non valida');
+  if (parsed.events.length > LIBRARY_BACKUP_LIMIT) {
+    toast('Il backup supera il limite di ' + LIBRARY_BACKUP_LIMIT + ' eventi per importazione.');
+    return;
+  }
+  const candidates = parsed.events.map(item => normaliseState(item));
+  if (candidates.some(item => !item)) throw new Error('Evento non valido');
+  const preview = candidates.slice(0, 5).map(({ event }) =>
+    '• ' + [event.title || 'Evento senza nome', event.date, event.isTemplate ? 'Template' : ''].filter(Boolean).join(' · ')
+  );
+  if (candidates.length > preview.length) preview.push('… e altri ' + (candidates.length - preview.length));
+  if (!confirm('Importare ' + candidates.length + ' eventi come nuove copie? Gli eventi esistenti saranno conservati.\n\n' + preview.join('\n'))) return;
+  if (eventTransition) { toast('⚠️ Attendi il completamento dell’operazione in corso'); return; }
+  setEventTransition(true);
+  try {
+  await persistCurrentEventNow();
+  const database = await openDatabase();
+  const records = candidates.map(candidate => {
+    candidate.event.id = 'event-' + cryptoId();
+    return { id: candidate.event.id, schema: EVENT_SCHEMA, updatedAt: new Date().toISOString(), state: candidate };
+  });
+  await new Promise((resolve, reject) => {
+    const transaction = database.transaction('events', 'readwrite');
+    records.forEach(record => transaction.objectStore('events').add(record));
+    transaction.oncomplete = resolve;
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error);
+  });
+  records.forEach(updateEventLibraryRecord);
+  renderAll();
+  toast('✓ Importati ' + records.length + ' eventi nella libreria');
+  } finally { setEventTransition(false); }
 }
 
 async function importJson(file) {
@@ -360,21 +528,52 @@ async function importJson(file) {
     toast('⚠️ Backup incompleto o non compatibile');
     return;
   }
+  const isLibrary = parsed.app === 'FestApp' && parsed.kind === 'library';
+  const importedStates = isLibrary && Array.isArray(parsed.events) ? parsed.events : [parsed.state];
+  const versions = [parsed, ...importedStates].flatMap(item => item?.schema == null ? [] : [item.schema]);
+  if (versions.some(version => !(typeof version === 'number' || typeof version === 'string' && /^\d+$/.test(version))
+      || !Number.isSafeInteger(Number(version)) || Number(version) < 0)) {
+    toast('⚠️ Il numero di versione del backup non è valido.');
+    return;
+  }
+  if (versions.some(version => Number(version) > EVENT_SCHEMA)) {
+    toast('⚠️ Backup di una versione più recente. Aggiorna FestApp prima di importarlo.');
+    return;
+  }
+  if (isLibrary) {
+    try { await importLibrary(parsed); } catch (_) { toast('⚠️ Libreria non valida o importazione non riuscita'); }
+    return;
+  }
   const candidate = normaliseState(parsed.state || parsed);
   if (!candidate) {
     toast('⚠️ Backup incompleto o non compatibile');
     return;
   }
-  if (!confirm('Anteprima importazione:\n' + eventSummary(candidate) + '\n\nI dati correnti verranno salvati in un backup recuperabile. Continuare?')) return;
-  const backup = await createBackup('Prima dell’importazione JSON');
-  if (!backup) {
-    toast('⚠️ Importazione annullata: backup non creato');
-    return;
-  }
-  state = candidate;
-  queueSave();
-  renderAll();
-  toast('✓ Backup importato e dati precedenti salvati');
+  if (!confirm('Anteprima importazione:\n' + eventSummary(candidate) + '\n\nL’evento sarà aggiunto come nuova copia; gli eventi esistenti non verranno sovrascritti. Continuare?')) return;
+  if (eventTransition) { toast('⚠️ Attendi il completamento dell’operazione in corso'); return; }
+  setEventTransition(true);
+  try {
+    await persistCurrentEventNow();
+    const database = await openDatabase();
+    candidate.event.id = 'event-' + cryptoId();
+    const record = { id: candidate.event.id, schema: EVENT_SCHEMA, updatedAt: new Date().toISOString(), state: candidate };
+    await new Promise((resolve, reject) => {
+      const transaction = database.transaction(['events', 'meta'], 'readwrite');
+      transaction.objectStore('events').add(record);
+      transaction.objectStore('meta').put({ key: ACTIVE_EVENT_META, value: record.id });
+      transaction.oncomplete = resolve;
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error || new Error('Importazione annullata'));
+    });
+    state = candidate;
+    updateEventLibraryRecord(record);
+    try { saveBrowserSnapshot(record); } catch (_) {}
+    renderAll();
+    updateSaveStatus('Evento importato');
+    toast('✓ Evento importato come nuova copia');
+  } catch (_) {
+    toast('⚠️ Importazione annullata: impossibile salvare la copia');
+  } finally { setEventTransition(false); }
 }
 
 async function restoreLatestBackup() {
@@ -388,86 +587,127 @@ async function restoreLatestBackup() {
     toast('⚠️ Il backup trovato non è valido');
     return;
   }
-  if (!confirm('Ripristinare il backup del ' + new Date(backup.createdAt).toLocaleString('it-IT') + '?\n' + eventSummary(candidate))) return;
-  const safetyBackup = await createBackup('Prima del ripristino backup');
-  if (!safetyBackup) {
-    toast('⚠️ Ripristino annullato: backup non creato');
-    return;
-  }
-  state = candidate;
-  queueSave();
-  renderAll();
-  toast('↺ Backup ripristinato');
+  // Il backup può riferirsi a un evento diverso da quello aperto: importarlo
+  // come copia evita di sovrascrivere una versione più recente in libreria.
+  await importJson({ text: async () => JSON.stringify({ app: 'FestApp', state: candidate }) });
 }
 
 async function resetEvent() {
   if (!confirm('Creare un backup e ricominciare con un nuovo evento?')) return;
-  const backup = await createBackup('Prima del reset');
-  if (!backup) {
-    toast('⚠️ Reset annullato: backup non creato');
-    return;
-  }
-  state = defaultState();
-  queueSave();
-  renderAll();
-  toast('↺ Nuovo evento creato: backup disponibile');
+  if (eventTransition) { toast('⚠️ Attendi il completamento dell’operazione in corso'); return; }
+  setEventTransition(true);
+  try {
+    await persistCurrentEventNow();
+    const backup = await createBackup('Prima del reset');
+    if (!backup) throw new Error('Backup non creato');
+    await activateEventCandidate(defaultState());
+    renderAll();
+    toast('↺ Nuovo evento creato: backup disponibile');
+  } catch (_) {
+    toast('⚠️ Reset annullato: impossibile creare il backup o salvare il nuovo evento');
+  } finally { setEventTransition(false); }
 }
 
 async function persistCurrentEventNow() {
+  clearTimeout(saveTimer);
+  await saveInFlight;
   const record = { id: state.event.id || ACTIVE_EVENT, schema: EVENT_SCHEMA, updatedAt: new Date().toISOString(), state: stateSnapshot() };
-  await dbWrite('events', record);
-  await dbWrite('meta', { key: ACTIVE_EVENT_META, value: record.id });
+  let browserSaved = false;
+  try { saveBrowserSnapshot(record); browserSaved = true; } catch (_) {}
+  try {
+    await writeActiveRecord(record);
+  } catch (error) {
+    updateSaveStatus(browserSaved ? 'Archivio non disponibile: copia browser presente, esporta un JSON' : 'Salvataggio non riuscito: esporta un backup JSON', 'error');
+    throw error;
+  }
   updateEventLibraryRecord(record);
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (_) {}
   return record;
 }
 
+async function activateEventCandidate(candidate) {
+  if (!candidate) throw new Error('Evento non valido');
+  const record = { id: candidate.event.id, schema: EVENT_SCHEMA, updatedAt: new Date().toISOString(), state: copy(candidate) };
+  await writeActiveRecord(record);
+  state = candidate;
+  updateEventLibraryRecord(record);
+  try { saveBrowserSnapshot(record); } catch (_) {}
+}
+
+async function createNewEvent() {
+  if (eventTransition) return;
+  setEventTransition(true);
+  let created = false;
+  try {
+    await persistCurrentEventNow();
+    await activateEventCandidate(defaultState(0));
+    renderAll();
+    showView('event');
+    selectEventPanel('details');
+    created = true;
+    toast('✦ Nuovo evento creato');
+  } catch (_) {
+    renderAll();
+    toast('⚠️ Impossibile salvare gli eventi: controlla lo spazio disponibile');
+  } finally {
+    setEventTransition(false);
+    if (created) document.querySelector('#eventBrief [data-event-meta="title"]')?.focus();
+  }
+}
+
 async function openStoredEvent(eventId) {
-  if (!eventId || eventId === state.event.id) return;
+  if (!eventId || eventId === state.event.id || eventTransition) return;
+  setEventTransition(true);
   try {
     await persistCurrentEventNow();
     const record = await dbRead('events', eventId);
     const candidate = normaliseState(record?.state);
-    if (!candidate) throw new Error('Evento non valido');
-    state = candidate;
-    await persistCurrentEventNow();
+    if (!candidate || candidate.event.id !== eventId) throw new Error('Evento non valido');
+    await activateEventCandidate(candidate);
     renderAll();
     toast('✓ Evento aperto: ' + (state.event.title || 'Senza nome'));
   } catch (_) {
+    renderAll();
     toast('⚠️ Impossibile aprire questo evento');
-  }
+  } finally { setEventTransition(false); }
 }
 
 function clearOperationalProgress(candidate) {
   candidate.products.forEach(product => { product.acquired = false; });
   candidate.recipeAcquired = Object.fromEntries(candidate.food.selectedRecipeIds.map(id => [id, false]));
+  candidate.barAcquired = {};
+  candidate.shoppingAcquired = {};
   candidate.leftovers = {};
   candidate.preparation = {};
+  candidate.preparationDates = {};
   candidate.customPreparation.forEach(item => { item.done = false; });
 }
 
 async function duplicateCurrentEvent(asTemplate = false) {
+  if (eventTransition) return;
+  setEventTransition(true);
   try {
     await persistCurrentEventNow();
     const candidate = copy(state);
+    const newMeta = defaultEventMeta();
     candidate.event = {
-      ...defaultEventMeta(),
+      ...(asTemplate ? newMeta : { ...state.event, id: newMeta.id, createdAt: newMeta.createdAt }),
       title: asTemplate
         ? 'Template · ' + (state.event.title || currentEventType().label)
         : 'Copia · ' + (state.event.title || currentEventType().label),
       isTemplate: asTemplate
     };
-    clearOperationalProgress(candidate);
-    state = normaliseState(candidate);
-    await persistCurrentEventNow();
+    if (asTemplate) clearOperationalProgress(candidate);
+    await activateEventCandidate(normaliseState(candidate));
     renderAll();
     toast(asTemplate ? '✓ Template locale creato' : '✓ Copia evento creata');
   } catch (_) {
     toast('⚠️ Impossibile creare la copia');
-  }
+  } finally { setEventTransition(false); }
 }
 
 async function createEventFromTemplate(eventId) {
+  if (eventTransition) return;
+  setEventTransition(true);
   try {
     await persistCurrentEventNow();
     const record = await dbRead('events', eventId);
@@ -475,13 +715,12 @@ async function createEventFromTemplate(eventId) {
     if (!candidate) throw new Error('Template non valido');
     candidate.event = { ...defaultEventMeta(), title: 'Nuovo · ' + (candidate.event.title.replace(/^Template · /, '') || currentEventType().label) };
     clearOperationalProgress(candidate);
-    state = normaliseState(candidate);
-    await persistCurrentEventNow();
+    await activateEventCandidate(normaliseState(candidate));
     renderAll();
     toast('✓ Nuovo evento creato dal template');
   } catch (_) {
     toast('⚠️ Impossibile usare questo template');
-  }
+  } finally { setEventTransition(false); }
 }
 
 function buildDataTools() {
@@ -490,9 +729,11 @@ function buildDataTools() {
   const tools = document.createElement('div');
   tools.className = 'data-tools';
   tools.id = 'dataTools';
-  tools.innerHTML = '<button class="btn" type="button" id="exportJsonBtn">↓ JSON</button><label class="btn" for="importJsonInput">↑ Importa</label><input id="importJsonInput" type="file" accept="application/json,.json" hidden><button class="btn" type="button" id="restoreBackupBtn">↺ Backup</button><span class="save-state" id="saveState" data-state="saving">Preparazione dati…</span>';
+  tools.innerHTML = '<button class="btn" type="button" id="exportJsonBtn">↓ Evento</button><button class="btn" type="button" id="exportLibraryBtn">↓ Libreria</button><button class="btn" type="button" id="importJsonBtn">↑ Importa</button><input id="importJsonInput" type="file" accept="application/json,.json" hidden><button class="btn" type="button" id="restoreBackupBtn">↺ Backup</button><span class="save-state" id="saveState" role="status" aria-atomic="true" data-state="saving">Preparazione dati…</span>';
   actions.prepend(tools);
   document.getElementById('exportJsonBtn').onclick = exportJson;
+  document.getElementById('exportLibraryBtn').onclick = exportLibrary;
+  document.getElementById('importJsonBtn').onclick = () => document.getElementById('importJsonInput').click();
   document.getElementById('importJsonInput').onchange = event => {
     importJson(event.target.files[0]);
     event.target.value = '';
@@ -502,16 +743,32 @@ function buildDataTools() {
   const note = document.createElement('p');
   note.className = 'data-note';
   note.textContent = 'I dati restano su questo dispositivo. IndexedDB conserva l’evento; JSON serve per spostarlo o archiviarlo.';
-  document.querySelector('#event .totals')?.after(note);
 }
 
 async function initialiseDataLayer() {
   buildDataTools();
+  let browserState;
+  let browserMeta;
+  try {
+    const snapshot = JSON.parse(localStorage.getItem(KEY));
+    browserState = normaliseState(snapshot);
+    browserMeta = snapshot?.__snapshotMeta || JSON.parse(localStorage.getItem(KEY + '-snapshot-meta'));
+  } catch (_) {}
   try {
     const active = await dbRead('meta', ACTIVE_EVENT_META);
     const record = await dbRead('events', active?.value || ACTIVE_EVENT);
     const restored = normaliseState(record?.state);
     if (restored) {
+      const localTime = Date.parse(browserMeta?.updatedAt || '');
+      const storedTime = Date.parse(record.updatedAt || '');
+      if (browserMeta?.id === restored.event.id && browserState?.event.id === restored.event.id && Number.isFinite(localTime) && Number.isFinite(storedTime) && localTime > storedTime) {
+        state = browserState;
+        eventLibrary = (await dbReadAll('events')).filter(item => normaliseState(item.state));
+        renderAll();
+        try { await persistCurrentEventNow(); updateSaveStatus('Ultime modifiche locali recuperate'); }
+        catch (_) { updateSaveStatus('Modifiche locali recuperate: esporta un backup JSON', 'error'); }
+        return;
+      }
       state = restored;
       const records = await dbReadAll('events');
       eventLibrary = records.filter(item => normaliseState(item.state));
@@ -523,6 +780,8 @@ async function initialiseDataLayer() {
     await persistCurrentEventNow();
     updateSaveStatus('Dati migrati in IndexedDB');
   } catch (_) {
-    updateSaveStatus('Modalità browser: backup locale attivo', 'error');
+    let hasSnapshot = false;
+    try { hasSnapshot = Boolean(normaliseState(JSON.parse(localStorage.getItem(KEY)))); } catch (_) {}
+    updateSaveStatus(hasSnapshot ? 'Database non disponibile: copia browser presente, esporta un JSON' : 'Archiviazione non disponibile: esporta subito un backup JSON', 'error');
   }
 }

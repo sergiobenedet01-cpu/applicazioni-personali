@@ -1,3 +1,16 @@
+let placesLibraryPromise;
+function loadPlacesLibrary(key) {
+  if (placesLibraryPromise) return placesLibraryPromise;
+  placesLibraryPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(key) + '&loading=async&libraries=places';
+    script.onload = async () => { try { resolve(await google.maps.importLibrary('places')); } catch (error) { reject(error); } };
+    script.onerror = () => reject(new Error('Servizio luoghi non disponibile'));
+    document.head.appendChild(script);
+  }).catch(error => { placesLibraryPromise = null; throw error; });
+  return placesLibraryPromise;
+}
+
 function $(id) {
   return document.getElementById(id);
 }
@@ -11,20 +24,25 @@ function toast(message) {
 }
 
 function exportWord() {
-  const rows = allShoppingRows().map(row => (
-    '<tr><td>' + esc(row.category) + '</td><td><b>' + esc(row.name) + '</b></td><td>' + fmt(row.quantity) + ' ' + esc(row.unit) + '</td><td>' + (row.origin === 'recipe' ? 'Ricetta' : (row.acquired ? 'Acquistato' : 'Da comprare')) + '</td></tr>'
-  )).join('');
-  const cocktailIngredients = ingredients().map(item => (
-    '<li>' + esc(item[0]) + ': ' + (item[1] / 1000).toFixed(2) + ' L · ' + Math.ceil(item[1] / bottle(item[0])) + ' bottiglie</li>'
+  const rows = currentShoppingRows().map(row => (
+    '<tr><td>' + esc(row.category) + '</td><td><b>' + esc(row.name) + '</b>' + (row.sourceBreakdown ? ' (' + esc(row.sourceBreakdown) + ')' : '') + '</td><td>' + fmt(row.quantity, 3) + ' ' + esc(row.unit) + '</td><td>' + (row.price ? euro(row.quantity * row.price) + (rowHasMissingPrice(row) ? ' (parziale)' : '') : 'Prezzo non inserito') + '</td><td>' + (row.acquired ? 'Acquistato' : 'Da comprare') + '</td></tr>'
   )).join('');
   const eventType = currentEventType();
-  const html = '<!doctype html><html><head><meta charset="utf-8"><title>FestApp — Lista operativa</title></head><body>' +
-    '<h1>FestApp — Party Planner</h1><p>' + esc(eventType.label) + ' · ' + guests() + ' invitati · generata il ' + new Date().toLocaleString('it-IT') + '</p>' +
-    '<h2>Lista Food</h2><table border="1" cellspacing="0" cellpadding="6"><tr><th>Categoria</th><th>Prodotto o ricetta</th><th>Quantità</th><th>Stato</th></tr>' + rows + '</table>' +
-    '<h2>Ingredienti cocktail</h2><ul>' + (cocktailIngredients || '<li>Nessun cocktail configurato</li>') + '</ul></body></html>';
+  const eventName = state.event.title || 'FestApp — Evento';
+  const eventDetails = [eventType.label, formatEventDate(state.event.date), state.event.location || state.event.mapQuery]
+    .filter(Boolean).join(' · ');
+  const shared = sharedBarIngredients();
+  const sharedFood = sharedFoodBarIngredients();
+  const html = '<!doctype html><html lang="it"><head><meta charset="utf-8"><title>FestApp — Lista operativa</title></head><body>' +
+    '<h1>' + esc(eventName) + '</h1><p>' + esc(eventDetails) + ' · ' + planningParticipants().length + ' ospiti nei calcoli · generata il ' + new Date().toLocaleString('it-IT') + '</p>' +
+    '<p>Totale stimato: ' + euro(shoppingCost()) + (missingPriceCount() || missingBarCategories().length ? ' · stima parziale' : '') + '</p>' +
+    (missingBarCategories().length ? '<p>Attenzione: il piano Bar prevede ' + esc(missingBarCategories().join(', ')) + ', ma mancano le relative scelte nella spesa. Il totale non le comprende.</p>' : '') +
+    (shared.length ? '<p>Nota: ' + esc(shared.join(', ')) + ' compare sia come bevanda sia negli ingredienti cocktail. Le quantità sono separate.</p>' : '') +
+    (sharedFood.length ? '<p>Nota: ' + esc(sharedFood.join(', ')) + ' compare sia nel Food sia nel Bar. Le righe sono separate e possono usare unità diverse: verifica che si tratti dello stesso prodotto.</p>' : '') +
+    '<h2>Lista della spesa</h2><table border="1" cellspacing="0" cellpadding="6"><tr><th>Categoria</th><th>Prodotto o ricetta</th><th>Quantità</th><th>Costo stimato</th><th>Stato</th></tr>' + rows + '</table></body></html>';
   const anchor = document.createElement('a');
   anchor.href = URL.createObjectURL(new Blob([html], { type: 'application/msword' }));
-  anchor.download = 'Lista_Food_and_Drinks.doc';
+  anchor.download = eventExportName('spesa', 'doc');
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(anchor.href), 1000);
   toast('↓ Lista Word scaricata');
@@ -66,6 +84,7 @@ function addProduct(event) {
     perPerson: num($('newPerPerson').value) || null,
     price: num($('newPrice').value),
     note: 'Prodotto personalizzato',
+    custom: true,
     equiv: $('newEquiv').value.trim(),
     equivFactor: num($('newFactor').value),
     manual: false,
@@ -80,25 +99,30 @@ function addProduct(event) {
 }
 
 function resetManualQuantities() {
-  if (!confirm('Resettare tutte le quantità manuali e gli aggiustamenti alle ricette?')) return;
+  if (!confirm('Ripristinare le quantità suggerite? I prezzi inseriti saranno conservati.')) return;
   state.products.forEach(product => {
     product.manual = false;
     product.manualQty = null;
   });
-  state.recipeOverrides = {};
+  Object.keys(state.recipeOverrides).forEach(key => {
+    delete state.recipeOverrides[key].quantity;
+    if (!Object.keys(state.recipeOverrides[key]).length) delete state.recipeOverrides[key];
+  });
   save();
   renderAll();
 }
 
 function updateEventMeta(field, value) {
-  if (!['title', 'date', 'location', 'notes', 'budget', 'actualCost'].includes(field)) return;
+  if (!['title', 'date', 'location', 'mapQuery', 'notes', 'budget', 'actualCost', 'country'].includes(field)) return;
   if (field === 'actualCost') state.event.actualCost = value === '' ? null : decimal(num(value, 0, 1000000), 2);
   else if (field === 'budget') state.event.budget = decimal(num(value, 0, 1000000), 2);
   else if (field === 'date') state.event.date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '';
-  else state.event[field] = String(value || '').slice(0, field === 'notes' ? 1000 : field === 'location' ? 120 : 100);
+  else if (field === 'country') state.event.country = ['IT','FR','DE','ES','PT','NL','BE','AT','IE','GB','CH','US','OTHER'].includes(value) ? value : 'IT';
+  else state.event[field] = String(value || '').slice(0, field === 'notes' ? 1000 : field === 'mapQuery' ? 240 : field === 'location' ? 120 : 100);
   save();
   renderOverview();
   renderPlan();
+  if (field === 'mapQuery') renderEventBrief();
 }
 
 function updateLeftover(key, patch) {
@@ -114,51 +138,108 @@ function updateLeftover(key, patch) {
 }
 
 function toggleFieldShopping(origin, id, acquired) {
-  if (origin === 'recipe') toggleRecipeAcquired(String(id).split(',').filter(Boolean), acquired);
+  if (origin === 'recipe') { state.shoppingAcquired[id] = acquired; save(); renderAll(); }
+  else if (origin === 'bar-group') { const row = currentShoppingRows().find(item => item.origin === origin && item.id === id); if (!row) return; row.sourceIds.forEach(sourceId => { state.barAcquired[sourceId] = acquired; }); save(); renderAll(); }
+  else if (origin === 'bar') { state.barAcquired[id] = acquired; save(); renderAll(); }
   else mutProduct(id, product => { product.acquired = acquired; });
 }
 
-function completeFieldShopping() {
-  allShoppingRows().filter(row => !row.acquired).forEach(row => {
-    if (row.origin === 'recipe') row.recipeIds.forEach(id => { state.recipeAcquired[id] = true; });
+function setCurrentShoppingAcquired(acquired) {
+  currentShoppingRows().forEach(row => {
+    if (row.origin === 'recipe') state.shoppingAcquired[row.id] = acquired;
+    else if (row.origin === 'bar-group') row.sourceIds.forEach(id => { state.barAcquired[id] = acquired; });
+    else if (row.origin === 'bar') state.barAcquired[row.id] = acquired;
     else {
       const product = state.products.find(item => item.id === row.id);
-      if (product) product.acquired = true;
+      if (product) product.acquired = acquired;
     }
   });
+}
+
+function completeFieldShopping() {
+  const pending = currentShoppingRows().filter(row => !row.acquired).length;
+  if (!pending) return;
+  if (!confirm('Segnare come acquistate tutte le voci rimaste nell’intera lista (' + pending + ')?')) return;
+  setCurrentShoppingAcquired(true);
   save();
   renderAll();
   toast('✓ Spesa sul campo completata');
 }
 
+function sharedShoppingVolumeLabels(rows) {
+  return sharedFoodBarDetails(rows).map(group => group.liters === null
+    ? group.name
+    : group.name + ' (' + fmt(group.liters, 3) + ' L da comprare in totale se è lo stesso prodotto)');
+}
+
 async function copyShoppingList() {
-  const rows = allShoppingRows().filter(row => !row.acquired);
+  const rows = currentShoppingRows().filter(row => !row.acquired);
   if (!rows.length) return toast('Nessuna voce da comprare');
-  const categories = [...new Set(rows.map(row => row.category))];
-  const text = ['Lista della spesa — ' + (state.event.title || 'FestApp'), ...categories.flatMap(category => ['', category, ...rows.filter(row => row.category === category).map(row => '□ ' + row.name + ' — ' + fmt(row.quantity) + ' ' + row.unit)])].join('\n');
+  const categories = shoppingRowsByCategory(rows);
+  const shared = sharedBarIngredients(rows);
+  const sharedFood = sharedShoppingVolumeLabels(rows);
+  const text = ['Lista della spesa — ' + (state.event.title || 'FestApp'), ...(shared.length ? ['Nota: ' + shared.join(', ') + ' compare sia tra le bevande sia negli ingredienti cocktail; le quantità sono separate.'] : []), ...(sharedFood.length ? ['Nota: ' + sharedFood.join(', ') + ' compare sia nel Food sia nel Bar; verifica le unità e se si tratta dello stesso prodotto.'] : []), ...categories.flatMap(([category, items]) => ['', category, ...items.map(row => '□ ' + row.name + (row.sourceBreakdown ? ' (' + row.sourceBreakdown + ')' : '') + ' — ' + fmt(row.quantity, 3) + ' ' + row.unit)])].join('\n');
   try {
     await navigator.clipboard.writeText(text);
     toast('✓ Lista copiata: incollala nella chat');
   } catch (_) {
-    toast('⚠️ Copia non disponibile: usa Stampa per condividere la lista');
+    try {
+      downloadFile(eventExportName('spesa', 'txt'), text, 'text/plain;charset=utf-8');
+      toast('Appunti non disponibili. Lista scaricata come file di testo.');
+    } catch (_) {
+      toast('Copia e download non disponibili. Usa Stampa per condividere la lista.');
+    }
+  }
+}
+
+async function copyEventSummary() {
+  const mapUrl = eventMapUrl(state.event.mapQuery);
+  const mapLink = mapUrl ? 'Posizione: ' + mapUrl : '';
+  const details = [state.event.title || 'Il mio evento', [formatEventDate(state.event.date), state.event.location].filter(Boolean).join(' · '), mapLink, planningParticipants().length + ' ospiti nei calcoli', 'Menu: ' + (selectedFoodRecipes(true).map(recipe => recipe.title).join(', ') || 'da definire'), 'Bar: ' + (barMenuNames().join(', ') || 'da definire'), 'Da acquistare: ' + currentShoppingRows().filter(row => !row.acquired).length + ' voci'].filter(Boolean).join('\n');
+  try { await navigator.clipboard.writeText(details); toast('✓ Riepilogo copiato'); }
+  catch (_) {
+    try {
+      downloadFile(eventExportName('riepilogo', 'txt'), details, 'text/plain;charset=utf-8');
+      toast('Appunti non disponibili. Download del riepilogo avviato.');
+    } catch (_) {
+      toast('Copia e download del riepilogo non disponibili.');
+    }
   }
 }
 
 function printOperationalSheets() {
   const eventName = state.event.title || 'FestApp — Evento';
-  const missing = allShoppingRows().filter(row => !row.acquired);
+  const location = state.event.location || state.event.mapQuery;
+  const mapLink = eventMapUrl(state.event.mapQuery);
+
+  const missing = currentShoppingRows().filter(row => !row.acquired);
+  const remainingCost = missing.reduce((sum, row) => sum + row.quantity * row.price, 0);
+  const remainingPartial = missing.some(rowHasMissingPrice) || missingBarCategories().length > 0;
+
   const menu = selectedFoodRecipes(true);
   const leftoverRows = Object.entries(state.leftovers).filter(([, value]) => value.action !== 'none' || value.note);
-  const rows = missing.map(row => '<tr><td>' + esc(row.category) + '</td><td>' + esc(row.name) + '</td><td>' + fmt(row.quantity) + ' ' + esc(row.unit) + '</td><td>□</td></tr>').join('') || '<tr><td colspan="4">Nessuna voce in sospeso.</td></tr>';
+  const groupedRows = shoppingRowsByCategory(missing).flatMap(([, items]) => items);
+  const rows = groupedRows.map(row => '<tr><td>' + esc(row.category) + '</td><td>' + esc(row.name) + (row.sourceBreakdown ? ' (' + esc(row.sourceBreakdown) + ')' : '') + '</td><td>' + fmt(row.quantity, 3) + ' ' + esc(row.unit) + '</td><td>□</td></tr>').join('') || '<tr><td colspan="4">Nessuna voce in sospeso.</td></tr>';
   const menuRows = menu.map(recipe => '<li>' + esc(recipe.title) + '</li>').join('') || '<li>Nessuna ricetta selezionata.</li>';
-  const leftoverText = leftoverRows.map(([key, value]) => '<li>' + esc(key.replace(/^.*?:/, '')) + ' — ' + esc(value.action) + (value.note ? ': ' + esc(value.note) : '') + '</li>').join('') || '<li>Nessun promemoria avanzi.</li>';
+  const phaseNames = { days: 'Qualche giorno prima', eve: 'Il giorno prima', day: 'Il giorno stesso', after: 'Dopo la festa' };
+  const suggestedDates = suggestedPreparationDates(state.event.date);
+  const phaseOrder = Object.keys(phaseNames);
+  const pending = preparationItems().filter(item => !item.done);
+  const preparationRows = phaseOrder.flatMap(phase => pending.filter(item => item.phase === phase)).map(item => {
+    const date = state.preparationDates[item.phase] || suggestedDates[phaseOrder.indexOf(item.phase)];
+    const dateLabel = date ? ' (' + esc(formatEventDate(date)) + (state.preparationDates[item.phase] ? ', personalizzata' : ', suggerita') + ')' : '';
+    return '<li>□ ' + esc(phaseNames[item.phase] || '') + dateLabel + ' — ' + esc(item.text) + '</li>';
+  }).join('') || '<li>Nessun preparativo in sospeso.</li>';
+  const leftoverText = leftoverRows.length ? '<h2>Promemoria avanzi salvati</h2><ul>' + leftoverRows.map(([key, value]) => '<li>' + esc(key.replace(/^.*?:/, '')) + ' — ' + esc(value.action) + (value.note ? ': ' + esc(value.note) : '') + '</li>').join('') + '</ul>' : '';
   const popup = window.open('', '_blank');
   if (!popup) {
     toast('⚠️ Consenti i popup per stampare i fogli operativi');
     return;
   }
   popup.opener = null;
-  popup.document.write('<!doctype html><html lang="it"><head><meta charset="utf-8"><title>' + esc(eventName) + '</title><style>body{font:14px system-ui;margin:28px;color:#151515}h1{margin:0 0 4px}h2{margin-top:28px;border-bottom:2px solid #333;padding-bottom:5px}p{color:#555}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #bbb;padding:9px;text-align:left}th{background:#eee}@media print{body{margin:12mm}}</style></head><body><h1>' + esc(eventName) + '</h1><p>' + esc(currentEventType().label) + (state.event.date ? ' · ' + esc(state.event.date) : '') + (state.event.location ? ' · ' + esc(state.event.location) : '') + '</p><p>Ospiti nei calcoli: ' + planningParticipants().length + ' · Budget stimato: ' + euro(shoppingCost()) + ' · Per persona: ' + euro(costPerPlanningGuest()) + '</p><h2>Spesa e preparazioni da completare</h2><table><thead><tr><th>Categoria</th><th>Voce</th><th>Quantità</th><th>Fatto</th></tr></thead><tbody>' + rows + '</tbody></table><h2>Menu</h2><ul>' + menuRows + '</ul><h2>Bar</h2><p>Bevande stimate: ' + fmt(totalDrinks()) + ' · Cocktail selezionati: ' + esc(selected().map(drink => drink.name).join(', ') || 'nessuno') + '</p><h2>Avanzi</h2><ul>' + leftoverText + '</ul></body></html>');
+  popup.document.write('<!doctype html><html lang="it"><head><meta charset="utf-8"><title>' + esc(eventName) + '</title><style>body{font:14px system-ui;margin:28px;color:#151515}h1{margin:0 0 4px}h2{margin-top:28px;border-bottom:2px solid #333;padding-bottom:5px}p{color:#555}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #bbb;padding:9px;text-align:left}th{background:#eee}@media print{@page{margin:12mm}body{margin:0}thead{display:table-header-group}tr{break-inside:avoid}h2{break-after:avoid}}</style></head><body><h1>' + esc(eventName) + '</h1><p>' + esc(currentEventType().label) + (state.event.date ? ' · ' + esc(formatEventDate(state.event.date)) : '') + (location ? ' · ' + esc(location) : '') + (mapLink ? ' · <a href="' + esc(mapLink) + '">Apri su Maps</a>' : '') + '</p><p>Ospiti nei calcoli: ' + planningParticipants().length + ' · Budget stimato: ' + euro(shoppingCost()) + (missingPriceCount() || missingBarCategories().length ? ' (stima parziale)' : '') + ' · Per persona: ' + costPerPlanningGuestLabel() + '</p><h2>Spesa da completare</h2><p>Costo residuo stimato: ' + euro(remainingCost) + (remainingPartial ? ' (stima parziale)' : '') + '</p><table><thead><tr><th>Categoria</th><th>Voce</th><th>Quantità</th><th>Fatto</th></tr></thead><tbody>' + rows + '</tbody></table><h2>Menu</h2><ul>' + menuRows + '</ul><h2>Bar</h2><p>Bevande stimate: ' + fmt(totalDrinks()) + ' · Cocktail selezionati: ' + esc(selected().map(drink => drink.name).join(', ') || 'nessuno') + '</p>' + leftoverText + '</body></html>');
+  const sharedFood = sharedShoppingVolumeLabels(missing);
+  popup.document.body.insertAdjacentHTML('beforeend', '<h2>Bevande scelte</h2><p>' + esc(barMenuNames().join(', ') || 'Nessuna bevanda selezionata.') + '</p>' + (missingBarCategories().length ? '<p>Attenzione: il piano Bar prevede ' + esc(missingBarCategories().join(', ')) + ', ma mancano le relative scelte nella spesa. Il totale non le comprende.</p>' : '') + (sharedBarIngredients(missing).length ? '<p>Nota: ' + esc(sharedBarIngredients(missing).join(', ')) + ' compare sia come bevanda sia negli ingredienti cocktail. Le quantità sono separate.</p>' : '') + (sharedFood.length ? '<p>Nota: ' + esc(sharedFood.join(', ')) + ' compare sia nel Food sia nel Bar. Verifica le unità e se si tratta dello stesso prodotto.</p>' : '') + '<h2>Preparativi da completare</h2><ul>' + preparationRows + '</ul>');
   popup.document.close();
   popup.focus();
   popup.print();
@@ -171,7 +252,7 @@ function validRecipeOverrideInput(value, maximum) {
 }
 
 function recipeQuantityFromInput(value, unit) {
-  return ['kg', 'L'].includes(unit) ? decimal(value, 2) : Math.round(value);
+  return ['kg', 'L'].includes(unit) ? decimal(value, 3) : Math.round(value);
 }
 
 function recipeShoppingItem(rowId) {
@@ -198,15 +279,12 @@ function updateRecipeShoppingQuantity(rowId, value) {
     totalWeight = weights.length;
   }
 
-  let remaining = target;
+  const indexes = row.sources.map((_, index) => String(index));
+  const allocation = allocateRemainder(Object.fromEntries(indexes.map((id, index) => [id, weights[index]])), indexes, Math.round(target * 10000));
   row.sources.forEach((source, index) => {
-    const quantity = index === row.sources.length - 1
-      ? remaining
-      : decimal(target * weights[index] / totalWeight, 4);
-    remaining = decimal(remaining - quantity, 4);
     state.recipeOverrides[source.overrideKey] = {
       ...state.recipeOverrides[source.overrideKey],
-      quantity: Math.max(0, quantity)
+      quantity: allocation[String(index)] / 10000
     };
   });
   save();
@@ -245,23 +323,51 @@ function newParticipant(index) {
   return { id: cryptoId(), name: 'Ospite ' + index, grillProfile: 'normal', drinkProfile: 'moderate', rsvp: 'confirmed', group: '' };
 }
 
-function clearManualQuantities() {
-  state.products.forEach(product => {
-    if (product.manual) {
-      product.manual = false;
-      product.manualQty = null;
-    }
-  });
+function nextGuestIndex() {
+  const names = new Set(state.participants.map(person => String(person.name || '').trim().toLocaleLowerCase()));
+  let index = 1;
+  while (names.has(('Ospite ' + index).toLocaleLowerCase())) index++;
+  return index;
+}
+
+function renameGuestGroup(previous, requested) {
+  const name = normalizeGuestGroupName(requested);
+  const index = state.groups.indexOf(previous);
+  if (index < 0 || !name) { toast('⚠️ Inserisci un nome per il gruppo'); return; }
+  if (state.groups.some((group, i) => i !== index && group.toLocaleLowerCase() === name.toLocaleLowerCase())) { toast('⚠️ Questo gruppo esiste già'); return; }
+  state.groups[index] = name;
+  state.participants.forEach(person => { if (person.group === previous) person.group = name; });
+  save(); renderAll(); toast('✓ Gruppo aggiornato');
+}
+
+function removeGuestGroup(name) {
+  if (!state.groups.includes(name)) return;
+  const count = state.participants.filter(person => person.group === name).length;
+  if (!confirm('Rimuovere il gruppo «' + name + '»? ' + count + ' ospiti resteranno senza gruppo; non saranno rimossi.')) return;
+  state.groups = state.groups.filter(group => group !== name);
+  state.participants.forEach(person => { if (person.group === name) person.group = ''; });
+  save(); renderAll(); toast('✓ Gruppo rimosso; ospiti conservati');
+}
+
+function removeParticipant(id) {
+  const index = state.participants.findIndex(person => person.id === id);
+  if (index < 0) return;
+  const person = state.participants[index];
+  if (!confirm('Rimuovere ' + person.name + ' dalla lista? Verranno rimosse anche le sue preferenze.')) return;
+  state.participants.splice(index, 1);
+  if (!state.drinkMixManual) useSuggestedDrinkMix();
+  save(); renderAll();
 }
 
 function adjustGuests(delta) {
   if (delta < 0) {
-    if (guests() <= 1) return;
-    state.participants.pop();
+    if (!guests()) return;
+    const person = state.participants[state.participants.length - 1];
+    removeParticipant(person.id);
+    return;
   } else {
-    state.participants.push(newParticipant(guests() + 1));
+    state.participants.push(newParticipant(nextGuestIndex()));
   }
-  clearManualQuantities();
   if (!state.drinkMixManual) useSuggestedDrinkMix();
   save();
   renderAll();
@@ -274,7 +380,7 @@ function adjustArea(area, delta) {
   const profiles = foodArea ? state.foodProfiles : state.drinkProfiles;
   const standard = foodArea ? 'normal' : 'moderate';
   if (delta < 0) {
-    const person = [...state.participants].reverse().find(item => item[key] !== 'none');
+    const person = [...planningParticipants()].reverse().find(item => item[key] !== 'none');
     if (!person) {
       toast('Nessun partecipante ' + (foodArea ? 'Food' : 'al Bar'));
       return;
@@ -282,15 +388,14 @@ function adjustArea(area, delta) {
     person[lastKey] = person[key];
     person[key] = 'none';
   } else {
-    let person = state.participants.find(item => item[key] === 'none');
+    let person = planningParticipants().find(item => item[key] === 'none');
     if (!person) {
-      person = newParticipant(guests() + 1);
+      person = newParticipant(nextGuestIndex());
       person[foodArea ? 'drinkProfile' : 'grillProfile'] = 'none';
       state.participants.push(person);
     }
     person[key] = profiles[person[lastKey]] ? person[lastKey] : standard;
   }
-  clearManualQuantities();
   if (!state.drinkMixManual) useSuggestedDrinkMix();
   save();
   renderAll();
@@ -300,7 +405,6 @@ function updateFoodProfileTotal(id, value) {
   const profile = state.foodProfiles[id];
   if (!profile) return;
   profile.total = decimal(num(value, 0, 5), 2);
-  clearManualQuantities();
   save();
   renderAll();
 }
@@ -319,7 +423,6 @@ function toggleFoodExclusion(id, categoryId, excluded) {
   profile.excludedCategories = excluded
     ? [...new Set([...profile.excludedCategories, categoryId])]
     : profile.excludedCategories.filter(item => item !== categoryId);
-  clearManualQuantities();
   save();
   renderAll();
 }
@@ -334,9 +437,10 @@ function updateDrinkProfileTotal(id, value) {
 }
 
 function updateDrinkProfileMix(id, categoryId, value) {
+  if (id === 'alcoholFree') return;
   const profile = state.drinkProfiles[id];
-  if (!profile || !DRINK_MIX_IDS.includes(categoryId)) return;
-  profile.categoryMix = rebalanceMix(profile.categoryMix, categoryId, value, DRINK_MIX_IDS);
+  if (!profile || !ALCOHOL_MIX_IDS.includes(categoryId)) return;
+  profile.categoryMix = { nonAlcoholic: 0, ...rebalanceMix(normaliseDistribution(profile.categoryMix, ALCOHOL_MIX_IDS, DEFAULT_DRINK_PROFILES.moderate.categoryMix), categoryId, value, ALCOHOL_MIX_IDS) };
   if (!state.drinkMixManual) useSuggestedDrinkMix();
   save();
   renderAll();
@@ -346,29 +450,24 @@ function changeEventType(eventType) {
   const type = EVENT_TYPE_BY_ID[eventType];
   if (!type) return;
   if (state.food.eventType === type.id) return;
+  const categories = categoriesForEventChange(type);
   state.food.eventType = type.id;
-  state.food.activeCategoryIds = [...type.categories];
+  state.food.activeCategoryIds = categories;
   state.food.collapsedCategoryIds = [];
   save();
   renderAll();
-  toast('✓ ' + type.label + ' impostato · le ricette già scelte restano salvate');
+  toast('✓ ' + type.label + ' impostato · le ricette attive restano nel menu');
 }
 
-const suggestedMenus = {
-  barbecue: ['bruschette-pomodoro', 'hamburger-classici', 'verdure-griglia'],
-  elegantDinner: ['risotto-funghi', 'salmone-limone', 'crostata-frutta'],
-  apericena: ['focaccia-farcita', 'hummus-crudite', 'macedonia'],
-  informalDinner: ['bruschette-pomodoro', 'pasta-verdure', 'insalata-stagionale'],
-  buffet: ['focaccia-farcita', 'pasta-verdure', 'mini-piadine', 'macedonia']
-};
-$('addSuggestedMenu').onclick = () => {
-  const ids = suggestedMenus[state.food.eventType] || [];
+function addSuggestedMenu(index) {
+  const ids = SUGGESTED_MENUS[state.food.eventType]?.[index]?.[1] || [];
+  if (!ids.length) return;
   state.food.selectedRecipeIds = [...new Set([...state.food.selectedRecipeIds, ...ids])];
   ids.forEach(id => { const recipe = FOOD_RECIPES.find(item => item.id === id); if (recipe && !state.food.activeCategoryIds.includes(recipe.category)) state.food.activeCategoryIds.push(recipe.category); });
   save();
   renderAll();
   toast('✓ Menu suggerito aggiunto: puoi modificarlo');
-};
+}
 
 function toggleFoodCategory(categoryId, active) {
   if (!FOOD_CATEGORY_BY_ID[categoryId]) return;
@@ -387,14 +486,11 @@ function toggleFoodAccordion(categoryId, collapsed) {
 }
 
 function toggleFoodRecipe(recipeId) {
-  const recipe = FOOD_RECIPE_BY_ID[recipeId];
+  const recipe = foodRecipeById(recipeId);
   if (!recipe) return;
   if (state.food.selectedRecipeIds.includes(recipeId)) {
     state.food.selectedRecipeIds = state.food.selectedRecipeIds.filter(id => id !== recipeId);
     delete state.recipeAcquired[recipeId];
-    Object.keys(state.recipeOverrides).forEach(key => {
-      if (key.startsWith(recipeId + ':')) delete state.recipeOverrides[key];
-    });
     toast('○ Ricetta rimossa dal menu');
   } else {
     state.food.selectedRecipeIds.push(recipeId);
@@ -406,6 +502,45 @@ function toggleFoodRecipe(recipeId) {
   renderAll();
 }
 
+const customRecipeForm = $('customRecipeForm');
+$('customRecipeCategory').innerHTML = FOOD_CATEGORIES.map(category => '<option value="' + esc(category.id) + '">' + esc(category.icon + ' ' + category.label) + '</option>').join('');
+function editCustomRecipe(id) {
+  const recipe = (state.customRecipes || []).find(item => item.id === id);
+  if (!recipe) return;
+  $('customRecipeId').value = recipe.id;
+  $('customRecipeTitle').value = recipe.title;
+  $('customRecipeCategory').value = recipe.category;
+  $('customRecipeIngredients').value = recipe.ingredients.map(item => [item.name, item.amount, item.unit, item.price, item.shoppingCategory].join('; ')).join('\n');
+  $('customRecipePanel').open = true;
+  $('customRecipePanel').scrollIntoView({ behavior: motionBehavior(), block: 'center' });
+  $('customRecipeTitle').focus({ preventScroll: true });
+}
+$('customRecipeCancel').onclick = () => { customRecipeForm.reset(); $('customRecipeId').value = ''; $('customRecipePanel').open = false; };
+customRecipeForm.onsubmit = event => {
+  event.preventDefault();
+  const title = $('customRecipeTitle').value.trim().slice(0, 100);
+  const category = $('customRecipeCategory').value;
+  const lines = $('customRecipeIngredients').value.split('\n').map(line => line.trim()).filter(Boolean);
+  const ingredients = lines.map(line => { const [name, amountText, unit, priceText, shoppingCategory] = line.split(';').map(part => part.trim()); const amount = Number(String(amountText || '').replace(',', '.')); const price = priceText ? Number(priceText.replace(',', '.')) : 0; return { name, amount, unit: unit || 'unità', price, shoppingCategory: shoppingCategory || 'Varie' }; });
+  if (!title || !FOOD_CATEGORY_BY_ID[category] || !ingredients.length || ingredients.length > 30 || ingredients.some(item => !item.name || !Number.isFinite(item.amount) || item.amount <= 0 || item.amount > 1000 || !Number.isFinite(item.price) || item.price < 0 || item.price > 100000)) return toast('⚠️ Controlla ogni riga: nome; quantità positiva; unità; prezzo; categoria');
+  if (ingredients.some(item => item.name.length > 100 || item.unit.length > 30 || item.shoppingCategory.length > 60)) return toast('⚠️ Limiti per ingrediente: nome 100, unità 30 e categoria 60 caratteri');
+  const id = $('customRecipeId').value || 'custom-' + cryptoId();
+  const recipe = { id, title, category, eventTypes: Object.keys(EVENT_TYPE_BY_ID), tags: [], portionWeight: 1, note: 'Ricetta personale: controlla ingredienti e allergeni.', ingredients };
+  const index = state.customRecipes.findIndex(item => item.id === id);
+  if (index < 0 && state.customRecipes.length >= 100) return toast('⚠️ Limite di 100 ricette personali raggiunto');
+  if (index < 0) state.customRecipes.push(recipe); else {
+    const remapped = remapCustomRecipeOverrides(state.customRecipes[index], recipe, state.recipeOverrides);
+    if (remapped.lost && !confirm('Alcune quantità o prezzi regolati non corrispondono più agli ingredienti modificati e saranno ripristinati. Salvare la ricetta?')) return;
+    state.customRecipes[index] = recipe;
+    Object.keys(state.recipeOverrides).filter(key => key.startsWith(id + ':')).forEach(key => delete state.recipeOverrides[key]);
+    Object.assign(state.recipeOverrides, remapped.mapped);
+  }
+  if (!state.food.selectedRecipeIds.includes(id)) state.food.selectedRecipeIds.push(id);
+  if (!state.food.activeCategoryIds.includes(category)) state.food.activeCategoryIds.push(category);
+  customRecipeForm.reset(); $('customRecipeId').value = ''; $('customRecipePanel').open = false;
+  save(); renderAll(); toast('✓ Ricetta personale salvata nel menu');
+};
+
 function toggleRecipeAcquired(recipeIds, acquired) {
   recipeIds.forEach(id => {
     if (state.food.selectedRecipeIds.includes(id)) state.recipeAcquired[id] = acquired;
@@ -414,21 +549,78 @@ function toggleRecipeAcquired(recipeIds, acquired) {
   renderAll();
 }
 
+function addCocktailToMix(drinkId) {
+  if (state.selected.includes(drinkId)) return;
+  state.selected.push(drinkId);
+  setCocktailShare(drinkId, Math.round(100 / state.selected.length));
+}
+
 function toggleCocktail(drinkId) {
-  if (!DRINKS.some(drink => drink.id === drinkId)) return;
+  if (!allDrinks().some(drink => drink.id === drinkId)) return;
   if (state.selected.includes(drinkId)) {
     state.selected = state.selected.filter(id => id !== drinkId);
     delete state.cocktailShares[drinkId];
   } else {
-    state.selected.push(drinkId);
-    state.cocktailShares[drinkId] = 1;
+    addCocktailToMix(drinkId);
   }
   ensureCocktailShares();
   save();
   renderAll();
 }
 
+$('customDrinkEdit').onchange = event => {
+  const drink = state.customDrinks.find(item => item.id === event.target.value);
+  $('customDrinkName').value = drink?.name || '';
+  $('customDrinkIngredients').value = drink ? drink.ingredients.map(item => item.name + '; ' + item.ml).join('\n') : '';
+};
+$('customDrinkForm').onsubmit = event => {
+  event.preventDefault();
+  const name = $('customDrinkName').value.trim().slice(0, 100);
+  const ingredients = $('customDrinkIngredients').value.split('\n').map(line => line.trim()).filter(Boolean).map(line => {
+    const [ingredientName, quantity] = line.split(';').map(part => part.trim());
+    return { name: (ingredientName || '').slice(0, 100), ml: Number(String(quantity || '').replace(',', '.')) };
+  });
+  if (!name || !ingredients.length || ingredients.length > 30 || ingredients.some(item => !item.name || !Number.isFinite(item.ml) || item.ml <= 0 || item.ml > 5000)) return toast('⚠️ Inserisci ogni ingrediente come nome; quantità positiva in ml');
+  const index = state.customDrinks.findIndex(item => item.id === $('customDrinkEdit').value);
+  if (index < 0 && state.customDrinks.length >= 100) return toast('⚠️ Limite di 100 cocktail personali raggiunto');
+  const drink = { id: index < 0 ? 'custom-drink-' + cryptoId() : state.customDrinks[index].id, name, category: 'Cocktail personali', emoji: '🍹', difficulty: 1, alcoholLevel: 0, ingredients, ice: true, garnish: '' };
+  if (index < 0) state.customDrinks.push(drink); else state.customDrinks[index] = drink;
+  addCocktailToMix(drink.id);
+  ensureCocktailShares();
+  $('customDrinkForm').reset(); $('customDrinkPanel').open = false;
+  save(); renderAll(); toast('✓ Cocktail personale aggiunto al Bar');
+};
+
+function selectEventPanel(panel) {
+  document.querySelectorAll('[data-event-panel]').forEach(section => { section.hidden = section.dataset.eventPanel !== panel; });
+  if (panel === 'profiles') {
+    const settings = document.querySelector('[data-event-panel="profiles"] .profile-settings');
+    if (settings) settings.open = true;
+  }
+  document.querySelectorAll('[data-event-section]').forEach(button => {
+    const active = button.dataset.eventSection === panel;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  const next = document.querySelector('[data-event-next]');
+  if (next) next.textContent = panel === 'details' ? 'Continua: Invitati →' : 'Continua: Food →';
+}
+
+function selectBarPanel(panel) {
+  document.querySelectorAll('[data-bar-panel]').forEach(section => { section.hidden = section.dataset.barPanel !== panel; });
+  document.querySelectorAll('[data-bar-section]').forEach(button => {
+    const active = button.dataset.barSection === panel;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  const next = document.querySelector?.('[data-bar-continue]');
+  if (next) next.hidden = panel !== 'ingredients';
+}
+
 function showView(view) {
+  const openCatalog = view === 'catalog';
+  if (view === 'catalog') view = 'food';
+  const previousPage = document.activeElement?.closest('.page');
   document.querySelectorAll('.page').forEach(page => {
     page.hidden = page.id !== view;
   });
@@ -437,63 +629,89 @@ function showView(view) {
     tab.classList.toggle('active', active);
     tab.setAttribute('aria-current', active ? 'page' : 'false');
   });
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  const index = guideSteps.findIndex(step => step.view === view);
+  document.querySelectorAll('.nav-tab').forEach((tab, position) => tab.classList.toggle('visited', index >= 0 && position < index));
+  $('journeyStatus').textContent = index < 0 ? 'Catalogo · fuori dal percorso' : (index + 1) + ' / ' + guideSteps.length + ' · ' + guideSteps[index].label;
+  // Un pulsante dentro la pagina precedente scompare quando cambia tappa.
+  if (openCatalog || previousPage?.hidden || (document.body && document.activeElement === document.body)) {
+    const title = $(openCatalog ? 'foodCatalog' : view)?.querySelector('.section-title');
+    if (title) {
+      title.tabIndex = -1;
+      title.focus({ preventScroll: true });
+    }
+  }
+  if (openCatalog) $('foodCatalog')?.scrollIntoView({ behavior: motionBehavior(), block: 'start' });
+  else window.scrollTo({ top: 0, behavior: motionBehavior() });
 }
 
 // Il percorso usa direttamente l'evento corrente: non crea copie né resetta i dati.
 const guideSteps = [
-  { view: 'food', title: 'Scegli il tipo di festa', detail: 'Scegli una scheda qui sotto. Puoi cambiarla in seguito; le ricette già scelte restano salvate.' },
-  { view: 'event', title: 'Organizza evento e invitati', detail: 'Inserisci i dettagli dell’evento e indica chi partecipa. I profili determinano le stime.' },
-  { view: 'food', title: 'Componi il menu', detail: 'Apri le categorie, scegli le ricette e controlla la lista base. Puoi modificare quantità e prodotti.' },
-  { view: 'drinks', title: 'Prepara le bevande', detail: 'Controlla il mix e scegli le bevande adatte ai tuoi ospiti.' },
-  { view: 'plan', title: 'Controlla il piano', detail: 'Rivedi segnalazioni, budget e preparativi prima della spesa.' },
-  { view: 'shopping', title: 'La tua lista della spesa', detail: 'Trovi ciò che manca per categoria; puoi spuntare gli acquisti e condividere la lista.' }
+  { view: 'event', label: 'Evento', title: 'Definisci evento e invitati' },
+  { view: 'food', label: 'Food', title: 'Componi il menu' },
+  { view: 'drinks', label: 'Bar', title: 'Prepara le bevande' },
+  { view: 'shopping', label: 'Spesa', title: 'Organizza la spesa' },
+  { view: 'plan', label: 'Piano', title: 'Controlla il piano' }
 ];
-let guideStep = -1;
-const guideBar = document.createElement('section');
-guideBar.className = 'panel guide-bar';
-guideBar.setAttribute('aria-label', 'Percorso guidato');
-guideBar.hidden = true;
-document.querySelector('main.app').insertBefore(guideBar, document.querySelector('.page'));
-
-function renderGuide() {
-  if (guideStep < 0) { guideBar.hidden = true; return; }
-  const step = guideSteps[guideStep];
-  guideBar.hidden = false;
-  guideBar.innerHTML = '<div aria-live="polite"><span class="hint">Passaggio ' + (guideStep + 1) + ' di ' + guideSteps.length + '</span><h2 tabindex="-1" id="guideHeading">' + esc(step.title) + '</h2><p>' + esc(step.detail) + '</p></div><div class="actions"><button type="button" class="btn" id="guideBack"' + (guideStep === 0 ? ' disabled' : '') + '>← Indietro</button><button type="button" class="btn warm" id="guideNext">' + (guideStep === guideSteps.length - 1 ? 'Concludi percorso' : 'Continua →') + '</button><button type="button" class="btn" id="guideExit">Esci dal percorso</button></div>';
-  $('guideBack').onclick = () => moveGuide(guideStep - 1);
-  $('guideNext').onclick = () => { if (guideStep === guideSteps.length - 1) { guideStep = -1; renderGuide(); toast('✓ Percorso completato'); } else moveGuide(guideStep + 1); };
-  $('guideExit').onclick = () => { guideStep = -1; renderGuide(); };
-}
-
+// I controlli storici restano disponibili nella spesa, senza ingombrare la composizione del menu.
+const legacyShopping = $('legacyShopping');
+if (legacyShopping) $('shopping').appendChild(legacyShopping);
+const legacyActions = document.querySelector('#food .section-head .actions');
+if (legacyActions && legacyShopping) legacyShopping.querySelector('summary')?.after(legacyActions);
+const catalogArea = document.createElement('section');
+catalogArea.className = 'section';
+catalogArea.id = 'foodCatalog';
+catalogArea.innerHTML = '<div class="section-head"><div><h2>Esplora tutte le ricette</h2><p>Filtra, cerca e aggiungi al menu.</p></div></div>';
+catalogArea.appendChild(document.querySelector('#catalog .toolbar'));
+catalogArea.appendChild($('catalogGrid'));
+$('food').appendChild(catalogArea);
+$('food').appendChild($('foodAmounts'));
 function moveGuide(index) {
   if (index < 0 || index >= guideSteps.length) return;
-  if (guideStep >= 0 && guideSteps[guideStep].view === 'event') {
-    document.querySelectorAll('#eventBrief [data-event-meta]').forEach(input => updateEventMeta(input.dataset.eventMeta, input.value));
-  }
-  guideStep = index;
   showView(guideSteps[index].view);
-  renderGuide();
-  $('guideHeading').focus({ preventScroll: true });
+  if (guideSteps[index].view === 'drinks') selectBarPanel('mix');
 }
-
-$('startGuide').onclick = () => moveGuide(0);
+guideSteps.forEach((step, index) => {
+  const nav = document.createElement('nav');
+  nav.className = 'step-actions';
+  nav.setAttribute('aria-label', 'Navigazione del percorso');
+  nav.innerHTML = (index ? '<button class="btn" type="button" data-step="' + (index - 1) + '">← ' + esc(guideSteps[index - 1].label) + '</button>' : '<span></span>') + (index === 0 ? '<button class="btn warm" type="button" data-event-next>Continua: Invitati →</button>' : index < guideSteps.length - 1 ? '<button class="btn warm" type="button" data-step="' + (index + 1) + '"' + (step.view === 'drinks' ? ' data-bar-continue hidden' : '') + '>Continua: ' + esc(guideSteps[index + 1].label) + ' →</button>' : '<button class="btn" type="button" data-step="0">↺ Torna all’evento</button>');
+  nav.querySelectorAll('[data-step]').forEach(button => button.onclick = () => moveGuide(Number(button.dataset.step)));
+  const eventNext = nav.querySelector('[data-event-next]');
+  if (eventNext) eventNext.onclick = () => {
+    if (!document.querySelector('[data-event-panel="details"]').hidden) {
+      selectEventPanel('guests');
+      $('guests').scrollIntoView({ behavior: motionBehavior(), block: 'start' });
+    } else moveGuide(1);
+  };
+  $(step.view).appendChild(nav);
+});
+$('startGuide').onclick = () => { selectEventPanel('details'); $('eventBrief').scrollIntoView({ behavior: motionBehavior(), block: 'center' }); };
+document.querySelectorAll('[data-event-section]').forEach(button => button.onclick = () => selectEventPanel(button.dataset.eventSection));
+document.querySelectorAll('[data-bar-section], [data-bar-go]').forEach(button => button.onclick = () => {
+  const panel = button.dataset.barSection || button.dataset.barGo;
+  if (panel === 'shopping') {
+    showView('shopping');
+    return;
+  }
+  selectBarPanel(panel);
+  if (button.dataset.barGo) document.querySelector('[data-bar-section="' + panel + '"]')?.focus({ preventScroll: true });
+  document.querySelector('.bar-shortcuts')?.scrollIntoView({ behavior: motionBehavior(), block: 'start' });
+});
 
 $('selectAllBtn').onclick = () => {
-  state.products.forEach(product => { product.acquired = true; });
-  state.food.selectedRecipeIds.forEach(id => { state.recipeAcquired[id] = true; });
+  setCurrentShoppingAcquired(true);
   save();
   renderAll();
   toast('✓ Spesa e ricette completate');
 };
 $('deselectAllBtn').onclick = () => {
-  state.products.forEach(product => { product.acquired = false; });
-  state.food.selectedRecipeIds.forEach(id => { state.recipeAcquired[id] = false; });
+  setCurrentShoppingAcquired(false);
   save();
   renderAll();
 };
 $('resetQtyBtn').onclick = resetManualQuantities;
 $('addProductBtn').onclick = openDialog;
+$('includeBaseProducts').onchange = event => { state.includeBaseProducts = event.target.checked; save(); renderAll(); };
 $('dialogClose').onclick = closeDialog;
 $('dialogCancel').onclick = closeDialog;
 $('productDialog').onclick = event => {
@@ -504,13 +722,33 @@ $('exportBtn').onclick = exportWord;
 $('printBtn').onclick = printOperationalSheets;
 $('fieldPrintBtn').onclick = printOperationalSheets;
 $('copyShoppingBtn').onclick = copyShoppingList;
+$('exportShoppingCsv').onclick = () => { downloadFile(eventExportName('spesa', 'csv'), shoppingCsv(), 'text/csv;charset=utf-8'); toast('↓ Lista CSV esportata'); };
+$('copyEventSummary').onclick = copyEventSummary;
+$('catalogDiet').onchange = renderCatalog;
+$('catalogScope').onchange = renderCatalog;
+$('librarySearch').oninput = renderEventLibrary;
+$('libraryKind').onchange = renderEventLibrary;
 $('fieldCheckAllBtn').onclick = completeFieldShopping;
 $('duplicateEventBtn').onclick = () => duplicateCurrentEvent(false);
+$('newEventBtn').onclick = createNewEvent;
+$('newEventLibraryBtn').onclick = createNewEvent;
 $('saveTemplateBtn').onclick = () => duplicateCurrentEvent(true);
 $('resetAllBtn').onclick = resetEvent;
 document.querySelectorAll('.nav-tab').forEach(tab => {
-  tab.onclick = () => { guideStep = -1; renderGuide(); showView(tab.dataset.view); };
+  tab.onclick = () => showView(tab.dataset.view);
 });
 document.querySelectorAll('[data-guide]').forEach(button => { button.onclick = () => showView(button.dataset.guide); });
 renderAll();
-initialiseDataLayer();
+initialiseDataLayer().finally(() => {
+  const app = document.querySelector('main.app');
+  app.inert = false;
+  app.removeAttribute('aria-busy');
+  $('startupStatus').remove();
+});
+
+const journeyBar = document.querySelector('.journey');
+if (journeyBar && typeof ResizeObserver === 'function') {
+  new ResizeObserver(() => {
+    document.documentElement.style.setProperty('--journey-clearance', Math.ceil(journeyBar.getBoundingClientRect().height + 12) + 'px');
+  }).observe(journeyBar);
+}
