@@ -1,10 +1,10 @@
 # ForkFolio · stato operativo
 
 ## Stato
-App HTML/JS senza backend: profili Sergio e Francesca, modalità desktop/mobile, ricette e cucina modulare, calendario settimanale, liste e ricorrenti, backup JSON e settimane tipo. Fonte dati separata `forkfolio-data.js`. Ultimo intervento applicativo noto: commit `9924d86` (settimane tipo, recenti, ricerca spesa, promemoria backup). La storia completa è nel Git e nella chat; nessun archivio documentale precedente nel progetto è stato spostato.
+App HTML/JS senza backend: profili Sergio e Francesca, modalità desktop/mobile, ricette e cucina modulare, calendario settimanale, liste e ricorrenti, backup JSON e settimane tipo. Fonte dati separata `forkfolio-data.js`. Restyling desktop/mobile in ForkFolio.html con icone SVG native, temi per profilo, catalogo espandibile senza limite fisso e movimento ridotto. Nessuna nuova dipendenza applicativa.
 
 ## Prove
-Ultimo controllo documentale: sintassi dei due script, ordine del collegamento dati, 94 ID ricetta univoci e impronte dei file applicativi invariate. Safari è stato aperto, ma la verifica dell'app non è stata completata; console e flussi non sono stati verificati in questa tappa. Le prove precedenti su `9924d86` riportavano salvataggio/applicazione di un modello, ricarica, ricerca spesa e viewport mobile 390 px; non equivalgono a una suite completa. Rivedi le verifiche effettive prima di dichiarare completezza.
+Chromium isolato a 320, 390, 768, 844 (orizzontale), 1024, 1280 e 1440 px. Controllati 94 elementi nel catalogo, ricerca, preferiti, aggiunta al piano, spunta spesa, ricarica, cambio modalità e profilo, apertura selettore calendario. Safari WebDriver non abilitato. Da verificare su iPhone fisico e con backup reali in ambiente isolato.
 
 ## Prossima azione
 1. Per ogni richiesta futura leggere `AGENTS.md` e la sezione pertinente di `README.md`; ispezionare solo codice e dati coinvolti.
